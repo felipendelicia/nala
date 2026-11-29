@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import '../document/notebook.dart';
 
@@ -53,39 +54,45 @@ class PenSettings {
   }
 }
 
-class PenPreferencesController {
-  PenPreferencesController._(this.file, this.value);
+class PenPreferencesController extends ChangeNotifier {
+  PenPreferencesController._(this.file, this._value);
   final File file;
-  PenSettings value;
+  PenSettings _value;
+  PenSettings get value => _value;
   Future<void> _writes = Future.value();
   static Future<PenPreferencesController> open(String root) async {
     final file = File(p.join(root, 'pen.json'));
-    var value = const PenSettings();
+    return PenPreferencesController._(file, await _read(file));
+  }
+
+  static Future<PenSettings> _read(File file) async {
     try {
       final data = jsonDecode(await file.readAsString());
-      if (data is Map) value = PenSettings.fromJson(data);
+      if (data is Map) return PenSettings.fromJson(data);
     } on FileSystemException {
       /* First launch or unavailable preference file. */
     } on FormatException {
       /* Interrupted/invalid preferences recover safely. */
     }
-    return PenPreferencesController._(file, value);
+    return const PenSettings();
   }
 
   Future<void> update(PenSettings settings) {
     // Validate callers as well as persisted data; the dialog isn't the only caller.
-    final snapshot = value = PenSettings.fromJson(settings.toJson());
-    return _writes = _writes.catchError((Object _) {}).then((_) async {
+    final snapshot = _value = PenSettings.fromJson(settings.toJson());
+    final write = _writes = _writes.catchError((Object _) {}).then((_) async {
       await file.parent.create(recursive: true);
       final staged = File('${file.path}.new');
       await staged.writeAsString(jsonEncode(snapshot.toJson()), flush: true);
       await staged.rename(file.path);
     });
+    notifyListeners();
+    return write;
   }
 
   Future<void> reload() async {
     await _writes;
-    final restored = await open(file.parent.path);
-    value = restored.value;
+    _value = await _read(file);
+    notifyListeners();
   }
 }

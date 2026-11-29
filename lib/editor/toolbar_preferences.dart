@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 enum ToolbarDock { top, left, right }
 
+// Keep the retired actions so layouts saved by earlier versions can be read.
 enum ToolbarAction {
   pen,
   highlighter,
@@ -33,15 +34,12 @@ const toolbarLabels = <ToolbarAction, String>{
   ToolbarAction.pen: 'Lápiz',
   ToolbarAction.highlighter: 'Resaltador',
   ToolbarAction.eraser: 'Borrador',
+  ToolbarAction.text: 'Insertar texto',
   ToolbarAction.selection: 'Selección',
   ToolbarAction.color: 'Color de tinta',
   ToolbarAction.width: 'Grosor de tinta',
-  ToolbarAction.penSettings: 'Ajustes del lápiz',
   ToolbarAction.undo: 'Deshacer',
   ToolbarAction.redo: 'Rehacer',
-  ToolbarAction.paper: 'Tipo de hoja',
-  ToolbarAction.applyPaper: 'Aplicar hoja a todo el cuaderno',
-  ToolbarAction.text: 'Insertar texto',
   ToolbarAction.image: 'Insertar imagen',
   ToolbarAction.latex: 'Insertar fórmula LaTeX',
   ToolbarAction.link: 'Enlace a otro apunte',
@@ -50,7 +48,6 @@ const toolbarLabels = <ToolbarAction, String>{
   ToolbarAction.search: 'Buscar en el apunte',
   ToolbarAction.study: 'Tarjetas de estudio',
   ToolbarAction.audio: 'Grabación de clase',
-  ToolbarAction.deleteSelection: 'Eliminar selección',
 };
 
 const toolbarInkPalette = <int, String>{
@@ -70,22 +67,32 @@ class ToolbarLayout {
     required Set<ToolbarAction> visible,
     this.dock = ToolbarDock.top,
     Iterable<int> quickColors = defaultToolbarQuickColors,
-  }) : order = List.unmodifiable(order),
-       visible = Set.unmodifiable(visible),
+  }) : order = List.unmodifiable(order.where(toolbarLabels.containsKey)),
+       visible = Set.unmodifiable(visible.where(toolbarLabels.containsKey)),
        quickColors = List.unmodifiable(
          quickColors
              .where(toolbarInkPalette.containsKey)
              .toSet()
              .take(toolbarQuickColorLimit),
        ) {
-    if (order.length != ToolbarAction.values.length ||
-        order.toSet().length != order.length) {
+    if (this.order.length != toolbarLabels.length ||
+        this.order.toSet().length != this.order.length) {
       throw const FormatException('Orden de barra inválido');
     }
   }
   factory ToolbarLayout.defaults() => ToolbarLayout(
-    order: ToolbarAction.values,
-    visible: {...ToolbarAction.values.take(11), ToolbarAction.deleteSelection},
+    order: toolbarLabels.keys.toList(),
+    visible: const {
+      ToolbarAction.pen,
+      ToolbarAction.highlighter,
+      ToolbarAction.eraser,
+      ToolbarAction.text,
+      ToolbarAction.selection,
+      ToolbarAction.color,
+      ToolbarAction.width,
+      ToolbarAction.undo,
+      ToolbarAction.redo,
+    },
   );
   final List<ToolbarAction> order;
   final Set<ToolbarAction> visible;
@@ -103,25 +110,38 @@ class ToolbarLayout {
     quickColors: quickColors ?? this.quickColors,
   );
   Map<String, Object> toJson() => {
-    'version': 1,
+    'version': 2,
     'dock': dock.name,
     'order': order.map((v) => v.name).toList(),
     'visible': visible.map((v) => v.name).toList(),
     'quickColors': quickColors,
   };
   factory ToolbarLayout.fromJson(Map<String, dynamic> json) {
-    if (json['version'] != 1) {
+    final version = json['version'];
+    if (version != 1 && version != 2) {
       throw const FormatException('Versión de barra inválida');
     }
     final storedColors = json['quickColors'];
+    final order = (json['order'] as List)
+        .map((v) => ToolbarAction.values.byName(v as String))
+        .where(toolbarLabels.containsKey)
+        .toList();
+    final visible = (json['visible'] as List)
+        .map((v) => ToolbarAction.values.byName(v as String))
+        .toSet();
+    if (version == 1 &&
+        !visible.contains(ToolbarAction.text) &&
+        order.remove(ToolbarAction.text)) {
+      final textPosition = toolbarLabels.keys.toList().indexOf(
+        ToolbarAction.text,
+      );
+      order.insert(textPosition.clamp(0, order.length), ToolbarAction.text);
+      visible.add(ToolbarAction.text);
+    }
     return ToolbarLayout(
       dock: ToolbarDock.values.byName(json['dock'] as String),
-      order: (json['order'] as List)
-          .map((v) => ToolbarAction.values.byName(v as String))
-          .toList(),
-      visible: (json['visible'] as List)
-          .map((v) => ToolbarAction.values.byName(v as String))
-          .toSet(),
+      order: order,
+      visible: visible,
       quickColors: storedColors is List
           ? storedColors.whereType<int>()
           : defaultToolbarQuickColors,

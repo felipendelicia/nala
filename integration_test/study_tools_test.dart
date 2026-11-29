@@ -102,14 +102,23 @@ void main() {
       tester,
       () => controller.notebook.pages.first.objects.isNotEmpty,
     );
-    await tapStudy(tester, 'Duplicar selección');
+    final box = tester.renderObject<RenderBox>(find.byType(PaperCanvas).first);
+    final note = controller.notebook.pages.first.objects.single;
+    await tester.longPressAt(
+      box.localToGlobal(
+        Offset(note.x + note.width / 2, note.y + note.height / 2),
+      ),
+      kind: PointerDeviceKind.stylus,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duplicar'));
+    await tester.pumpAndSettle();
     expect(controller.notebook.pages.first.objects, hasLength(2));
     await tapStudy(tester, 'Deshacer');
     expect(controller.notebook.pages.first.objects, hasLength(1));
     await tapStudy(tester, 'Formas');
     await tester.tap(find.text('Rectángulo'));
     await tester.pumpAndSettle();
-    final box = tester.renderObject<RenderBox>(find.byType(PaperCanvas).first);
     final pen = await tester.startGesture(
       box.localToGlobal(const Offset(70, 220)),
       kind: PointerDeviceKind.stylus,

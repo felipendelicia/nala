@@ -102,7 +102,12 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('ChatGPT'));
+        await tester.tap(find.byTooltip('Más herramientas'));
+        await tester.pumpAndSettle();
+        final chat = find.byTooltip('ChatGPT');
+        await tester.ensureVisible(chat);
+        await tester.pumpAndSettle();
+        await tester.tap(chat);
         await _waitFor(tester, find.byType(TextField));
       }
 

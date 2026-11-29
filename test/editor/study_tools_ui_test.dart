@@ -58,7 +58,11 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    await tapStudyTool(tester, 'Insertar texto');
+    final text = find.byTooltip('Insertar texto');
+    await tester.ensureVisible(text);
+    await tester.pumpAndSettle();
+    await tester.tap(text);
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.bySemanticsLabel('Texto'),
       'Límite y continuidad',
@@ -74,12 +78,17 @@ void main() {
       controller.notebook.pages.single.objects.single.kind,
       PageObjectKind.text,
     );
-    await tester.pump();
-    expect(
-      (tester.state(find.byType(EditorScreen)) as dynamic).selected,
-      isNotEmpty,
+    final object = controller.notebook.pages.single.objects.single;
+    final box = tester.renderObject<RenderBox>(find.byType(PaperCanvas));
+    await tester.longPressAt(
+      box.localToGlobal(
+        Offset(object.x + object.width / 2, object.y + object.height / 2),
+      ),
+      kind: PointerDeviceKind.stylus,
     );
-    await tapStudyTool(tester, 'Duplicar selección');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Duplicar'));
+    await tester.pumpAndSettle();
     expect(controller.notebook.pages.single.objects, hasLength(2));
     expect(
       controller.notebook.pages.single.objects.map((o) => o.id).toSet(),

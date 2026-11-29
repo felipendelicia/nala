@@ -13,8 +13,13 @@ import '../support/memory_repository.dart';
 
 const _channel = MethodChannel('nala/image-clipboard');
 
-Future<void> _openTools(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('Más herramientas'));
+Future<void> _holdSheet(
+  WidgetTester tester,
+  Offset point, {
+  PointerDeviceKind kind = PointerDeviceKind.stylus,
+}) async {
+  final box = tester.renderObject<RenderBox>(find.byType(PaperCanvas));
+  await tester.longPressAt(box.localToGlobal(point), kind: kind);
   await tester.pumpAndSettle();
 }
 
@@ -75,41 +80,52 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<Finder> showTool(WidgetTester tester, String tooltip) async {
-    await _openTools(tester);
-    final action = find.byTooltip(tooltip);
-    expect(action, findsOneWidget);
-    await tester.ensureVisible(action);
-    await tester.pumpAndSettle();
-    return action;
-  }
-
   testWidgets('pastes a system image as an editable, saved page object', (
     tester,
   ) async {
     systemImage = img.encodeJpg(img.Image(width: 80, height: 40));
     await open(tester);
-    await pasteAndWaitForSave(tester, await showTool(tester, 'Pegar imagen'));
+    const point = Offset(142, 216);
+    await _holdSheet(tester, point);
+    final paste = find.text('Pegar imagen');
+    expect(paste, findsOneWidget);
+    expect(controller.notebook.pages.single.strokes, hasLength(1));
+    expect(controller.canUndo, isFalse);
+    await pasteAndWaitForSave(tester, paste);
 
     final savedBook = await repository.load(controller.notebook.id);
     final object = savedBook!.pages.single.objects.single;
     expect(object.kind, PageObjectKind.image);
     expect(object.width, 80);
     expect(object.height, 40);
+    expect(object.x, closeTo(point.dx, .01));
+    expect(object.y, closeTo(point.dy, .01));
     final storedPng = await assets.read(object.assetId!);
     expect(img.decodePng(storedPng)?.width, 80);
+    expect(find.text('Tamaño'), findsOneWidget);
+    expect(find.text('Girar'), findsOneWidget);
+    expect(find.text('Editar texto'), findsNothing);
+    await tester.tap(find.text('Girar'));
+    await tester.pumpAndSettle();
+    expect(
+      controller.notebook.pages.single.objects.single.rotation,
+      closeTo(1.57, .01),
+    );
+    expect(controller.notebook.pages.single.strokes, hasLength(1));
 
     systemImage = null;
-    await tester.tap(await showTool(tester, 'Copiar selección'));
+    await _holdSheet(tester, point + const Offset(20, 20));
+    expect(find.text('Cortar'), findsOneWidget);
+    expect(find.text('Duplicar'), findsOneWidget);
+    expect(find.text('Eliminar'), findsOneWidget);
+    await tester.tap(find.text('Copiar'));
     await tester.pumpAndSettle();
     expect(systemImage, storedPng);
 
     systemImage = img.encodePng(img.Image(width: 50, height: 50));
-    final box = tester.renderObject<RenderBox>(find.byType(PaperCanvas));
-    await tester.longPressAt(box.localToGlobal(const Offset(142, 216)));
-    await tester.pumpAndSettle();
+    await _holdSheet(tester, const Offset(260, 280));
     expect(find.text('Pegar imagen'), findsOneWidget);
-    await tester.tap(find.text('Pegar selección'));
+    await tester.tap(find.text('Pegar'));
     await tester.pumpAndSettle();
     final objects = controller.notebook.pages.single.objects;
     expect(objects, hasLength(2));
@@ -126,7 +142,8 @@ void main() {
   ) async {
     systemImage = null;
     await open(tester);
-    await tester.tap(await showTool(tester, 'Pegar imagen'));
+    await _holdSheet(tester, const Offset(142, 216));
+    await tester.tap(find.text('Pegar imagen'));
     await tester.pumpAndSettle();
 
     expect(find.text('No hay una imagen en el portapapeles.'), findsOneWidget);
@@ -139,12 +156,10 @@ void main() {
   ) async {
     systemImage = img.encodePng(img.Image(width: 60, height: 40));
     await open(tester);
-    final box = tester.renderObject<RenderBox>(find.byType(PaperCanvas));
     const point = Offset(142, 216);
-    await tester.longPressAt(box.localToGlobal(point));
-    await tester.pumpAndSettle();
+    await _holdSheet(tester, point, kind: PointerDeviceKind.touch);
 
-    final paste = find.text('Pegar');
+    final paste = find.text('Pegar imagen');
     expect(paste, findsOneWidget);
     expect(find.text('Insertar imagen'), findsOneWidget);
     await pasteAndWaitForSave(tester, paste);
@@ -163,7 +178,7 @@ void main() {
     final finger = await tester.startGesture(start);
     await finger.moveBy(const Offset(0, 36));
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
-    expect(find.text('Pegar'), findsNothing);
+    expect(find.text('Pegar imagen'), findsNothing);
     expect(box.localToGlobal(const Offset(142, 216)).dy, greaterThan(start.dy));
     await finger.up();
 
@@ -171,7 +186,7 @@ void main() {
     final second = await tester.startGesture(start + const Offset(80, 0));
     await second.up();
     await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
-    expect(find.text('Pegar'), findsNothing);
+    expect(find.text('Pegar imagen'), findsNothing);
     await first.up();
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

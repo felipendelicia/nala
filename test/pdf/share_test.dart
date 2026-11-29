@@ -64,56 +64,57 @@ class DeferredRepository extends MemoryRepository {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  testWidgets('cancelar destino de compartir deja el editor utilizable', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(1200, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final share = Share(
-      availableTargets: [ShareTarget.copyFile, ShareTarget.email],
-    );
-    final files = Files();
-    final pdf = PdfService(assets: MemoryAssets());
-    var id = 0;
-    final controller = EditorController(
-      notebook: fixtureNotebook(),
-      repository: MemoryRepository(),
-      deviceId: 'pc',
-      newId: () => 'r${++id}',
-      now: () => DateTime.utc(2026),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: EditorScreen(
-          controller: controller,
-          pdf: pdf,
-          share: share,
-          files: files,
+  testWidgets(
+    'compartir desde el encabezado compacto y cancelar conserva el editor',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final share = Share(
+        availableTargets: [ShareTarget.copyFile, ShareTarget.email],
+      );
+      final files = Files();
+      final pdf = PdfService(assets: MemoryAssets());
+      var id = 0;
+      final controller = EditorController(
+        notebook: fixtureNotebook(),
+        repository: MemoryRepository(),
+        deviceId: 'pc',
+        newId: () => 'r${++id}',
+        now: () => DateTime.utc(2026),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EditorScreen(
+            controller: controller,
+            pdf: pdf,
+            share: share,
+            files: files,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Compartir PDF'));
-    await tester.pumpAndSettle();
-    expect(find.text('Copiar archivo PDF'), findsOneWidget);
-    await tester.tapAt(const Offset(10, 10));
-    await tester.pumpAndSettle();
-    expect(find.text('Copiar archivo PDF'), findsNothing);
-    expect(share.calls, 0);
-    expect(files.saves, 0);
-    final box = tester.renderObject<RenderBox>(find.byType(PaperCanvas));
-    final pen = await tester.startGesture(
-      box.localToGlobal(const Offset(100, 120)),
-      kind: PointerDeviceKind.stylus,
-    );
-    await pen.moveBy(const Offset(15, 15));
-    await pen.up();
-    await tester.pumpAndSettle();
-    expect(controller.notebook.pages.single.strokes, hasLength(2));
-    await tester.pumpWidget(const SizedBox());
-    controller.dispose();
-    pdf.dispose();
-  });
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Compartir PDF'));
+      await tester.pumpAndSettle();
+      expect(find.text('Copiar archivo PDF'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.text('Copiar archivo PDF'), findsNothing);
+      expect(share.calls, 0);
+      expect(files.saves, 0);
+      final box = tester.renderObject<RenderBox>(find.byType(PaperCanvas));
+      final pen = await tester.startGesture(
+        box.localToGlobal(const Offset(100, 120)),
+        kind: PointerDeviceKind.stylus,
+      );
+      await pen.moveBy(const Offset(15, 15));
+      await pen.up();
+      await tester.pumpAndSettle();
+      expect(controller.notebook.pages.single.strokes, hasLength(2));
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+      pdf.dispose();
+    },
+  );
   testWidgets(
     'compartir espera su guardado y excluye un trazo posterior que falla',
     (tester) async {

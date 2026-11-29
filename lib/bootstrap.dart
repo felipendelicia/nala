@@ -126,6 +126,7 @@ class AppServices {
     pdf.dispose();
     library.dispose();
     await recentNotes.close();
+    penPreferences?.dispose();
     toolbarPreferences?.dispose();
     await repository.close();
   }

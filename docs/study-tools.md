@@ -1,30 +1,28 @@
 # Herramientas para editar y estudiar en Nala
 
-Abrí un apunte desde la biblioteca. Para editar, activá **Modo editor**; **Modo lectura** permite recorrer las hojas y escuchar audio vinculado. El encabezado ocupa dos filas al editar y una al leer. **Más herramientas** abre un panel con formas, regla, texto, imágenes, favoritos, plantillas, selección, búsqueda, audio y tarjetas; elegir una acción devuelve el espacio a la hoja. El botón indica si hay una forma, regla o selección activa. La fila de lápiz, color y deshacer se desplaza horizontalmente cuando falta espacio. Podés escribir y seleccionar con lápiz o ratón; los dedos sirven para navegar y ampliar la hoja.
+Abrí un apunte desde la biblioteca. Para editar, activá **Modo editor**. **Modo lectura** permite recorrer las hojas y escuchar audio vinculado. La barra de edición incluye **Insertar texto** y se desplaza cuando falta espacio. En **Más herramientas** están el **Tipo de hoja**, las formas, las imágenes, los favoritos, las plantillas, la búsqueda, el audio, las tarjetas y ChatGPT.
 
 En **Páginas**, mantené pulsada una miniatura en **Modo editor** para mover la hoja a otra posición o eliminarla. **Deshacer** revierte cualquiera de los dos cambios.
 
-## 1. Formas y regla
+## 1. Formas
 
 En **Formas**, elegí **Línea**, **Rectángulo** o **Elipse** y arrastrá sobre la hoja. Usan el color y grosor actuales.
 
 Con **Trazo libre · mantener para formar**, dibujá una forma y mantené la punta quieta unos 0,65 segundos antes de levantarla. Si Nala reconoce una línea, rectángulo o elipse, muestra la forma corregida; los trazos que no reconoce conservan su forma libre.
 
-Activá **Regla** y elegí **Ángulo de la regla** entre 0° y 90°, en pasos de 15°. El trazo del lápiz se ajusta a esa dirección. Tocá **Regla** nuevamente para desactivarla.
-
 ## 2. Selección completa
 
 Elegí **Selección** y arrastrá un rectángulo sobre tinta, texto o imágenes. Después, arrastrá desde dentro de la selección para moverla.
 
-- **Copiar selección**, **Cortar selección** y **Pegar selección** permiten llevar contenido a otra hoja o a otro apunte de la misma biblioteca. **Duplicar selección** crea una copia cercana.
-- **Tamaño de selección** ofrece reducir al 75% o ampliar al 125% y al 200%. **Girar selección** gira 90° cada vez.
-- Elegí un color de tinta para cambiar el color de los trazos y cuadros de texto seleccionados. Usá **Eliminar selección** para borrarlos.
+- Mantené la punta quieta sobre la hoja para abrir el menú. Con contenido seleccionado aparecen **Copiar**, **Cortar**, **Duplicar** y **Eliminar**. **Pegar** coloca en la hoja lo que copiaste en Nala y **Pegar imagen** trae una imagen del portapapeles de Android.
+- Al seleccionar contenido, aparecen **Tamaño** y **Girar**. **Tamaño** ofrece reducir al 75% o ampliar al 125% y al 200%. **Girar** gira 90° cada vez.
+- Elegí un color de tinta para cambiar el color de los trazos y cuadros de texto seleccionados.
 
 Con teclado: `Ctrl+C`, `Ctrl+X`, `Ctrl+V` y `Ctrl+D`; `Supr` elimina. **Deshacer** y **Rehacer** también están disponibles, con `Ctrl+Z` y `Ctrl+Mayús+Z`.
 
 ## 3. Texto e imágenes
 
-En **Insertar texto**, escribí el contenido, elegí **Tamaño** y pulsá **Insertar**. Para corregirlo, seleccioná el cuadro y elegí **Editar texto seleccionado**; terminá con **Guardar**.
+En **Insertar texto**, escribí el contenido, elegí **Tamaño** y pulsá **Insertar**. Para corregirlo, seleccioná el cuadro, tocá **Editar texto** y guardá los cambios.
 
 **Insertar imagen** abre el selector de archivos. Acepta PNG y JPEG de hasta 25 MB y aproximadamente 20 millones de píxeles. Las imágenes grandes se ajustan para trabajar en la hoja. Texto e imágenes se insertan en la zona visible y quedan seleccionados: podés moverlos, cambiar su tamaño o girarlos.
 
@@ -80,7 +78,7 @@ En **Repasar pendientes**, intentá responder antes de pulsar **Mostrar respuest
 
 Para vincular una cuenta compatible, abrí **Ajustes → ChatGPT → Continuar con ChatGPT** y autorizá la conexión en el navegador. En Android, tocá **Volver a Nala** al terminar. [Uso del plan de ChatGPT en otras apps](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)
 
-Dentro de un apunte, tocá el logo de ChatGPT en la barra para abrir el chat. Podés hacer preguntas, iniciar un **Nuevo chat** y volver al **Historial de chats**. Nala selecciona todas las hojas por defecto. Usá **Cambiar páginas** para elegir cuáles enviar con tu pregunta. Tocá una referencia como **Hoja 7** para abrirla. Los chats se guardan por apunte en el dispositivo.
+Dentro de un apunte, abrí **Más herramientas → ChatGPT**. Podés hacer preguntas, iniciar un **Nuevo chat** y volver al **Historial de chats**. Nala selecciona todas las hojas por defecto. Usá **Cambiar páginas** para elegir cuáles enviar con tu pregunta. Tocá una referencia como **Hoja 7** para abrirla. Los chats se guardan por apunte en el dispositivo.
 
 Si un apunte ya tiene una hoja Markdown, podés corregirla desde **Modo editor → Opciones del cuaderno → Editar Markdown**.
 

@@ -11,7 +11,6 @@ import 'package:apuntes/editor/editor_screen.dart';
 import 'package:apuntes/editor/editor_controller.dart';
 import 'package:apuntes/editor/paper_canvas.dart';
 import 'package:apuntes/editor/pen_preferences.dart';
-import 'package:apuntes/ui/appearance.dart';
 import '../support/fixtures.dart';
 import '../support/memory_repository.dart';
 
@@ -28,7 +27,6 @@ Future<void> nativeEdge(WidgetTester tester, String method, [bool? value]) {
 Future<EditorController> editor(
   WidgetTester tester, {
   PenPreferencesController? prefs,
-  AppearanceController? appearance,
 }) async {
   await tester.binding.setSurfaceSize(const Size(1200, 900));
   addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -41,16 +39,9 @@ Future<EditorController> editor(
     now: () => DateTime.utc(2026),
   );
   await tester.pumpWidget(
-    appearance == null
-        ? MaterialApp(
-            home: EditorScreen(controller: c, penPreferences: prefs),
-          )
-        : AppearanceScope(
-            controller: appearance,
-            child: MaterialApp(
-              home: EditorScreen(controller: c, penPreferences: prefs),
-            ),
-          ),
+    MaterialApp(
+      home: EditorScreen(controller: c, penPreferences: prefs),
+    ),
   );
   await tester.pumpAndSettle();
   addTearDown(() {
@@ -160,12 +151,12 @@ void main() {
       await tester.tap(find.byTooltip('Modo editor'));
       await tester.pumpAndSettle();
       expect(selectedTool(tester), EditorTool.pen);
-      await tester.tap(find.byTooltip('Ajustes del lápiz'));
+      await tester.tap(find.byTooltip('Más herramientas'));
       await tester.pumpAndSettle();
       await nativeEdge(tester, 'button', true);
       await tester.pump();
       expect(selectedTool(tester), EditorTool.pen);
-      await tester.tap(find.text('Cancelar'));
+      await tester.tap(find.byTooltip('Cerrar herramientas'));
       await tester.pumpAndSettle();
       await nativeEdge(tester, 'button', true);
       await tester.pump();
@@ -274,12 +265,15 @@ void main() {
       await pen.moveTo(sheet.localToGlobal(const Offset(38, 48)));
       await pen.up();
       await tester.pump();
-      expect(find.byTooltip('Eliminar selección'), findsOneWidget);
       await nativeEdge(tester, 'button', false);
       await tester.pump();
       expect(selectedTool(tester), EditorTool.pen);
-      expect(find.byTooltip('Eliminar selección'), findsOneWidget);
-      await tester.tap(find.byTooltip('Eliminar selección'));
+      await tester.longPressAt(
+        sheet.localToGlobal(const Offset(20, 30)),
+        kind: PointerDeviceKind.stylus,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Eliminar'));
       await tester.pumpAndSettle();
       expect(c.notebook.pages.first.strokes, isEmpty);
       await tester.pumpWidget(const SizedBox());
@@ -334,7 +328,6 @@ void main() {
     'Tipo de hoja',
     'Porcentaje de zoom',
     'Color de tinta',
-    'Apariencia',
     'Más herramientas',
     'Formas',
     'Lápices favoritos',
@@ -342,22 +335,15 @@ void main() {
     testWidgets('abrir y cancelar $menu restaura el botón mantenido', (
       tester,
     ) async {
-      Directory? appearanceDir;
-      AppearanceController? appearance;
-      if (menu == 'Apariencia') {
-        await tester.runAsync(() async {
-          appearanceDir = await Directory.systemTemp.createTemp(
-            'nala-theme-button-',
-          );
-          appearance = await AppearanceController.open(appearanceDir!.path);
-        });
-      }
-      await editor(tester, appearance: appearance);
+      await editor(tester);
       if (menu == 'Color de tinta') {
         await tester.binding.setSurfaceSize(const Size(900, 900));
         await tester.pumpAndSettle();
       }
-      final advancedPopup = menu == 'Formas' || menu == 'Lápices favoritos';
+      final advancedPopup =
+          menu == 'Tipo de hoja' ||
+          menu == 'Formas' ||
+          menu == 'Lápices favoritos';
       if (advancedPopup) {
         await tester.tap(find.byTooltip('Más herramientas'));
         await tester.pumpAndSettle();
@@ -385,43 +371,41 @@ void main() {
       }
       expect(selectedTool(tester), EditorTool.pen);
       await tester.pumpWidget(const SizedBox());
-      if (appearanceDir != null) {
-        await tester.runAsync(() => appearanceDir!.delete(recursive: true));
-        appearance!.dispose();
-      }
     });
   }
   testWidgets(
-    'alternar no cuenta dos veces la pulsación mantenida tras modal',
+    'alternar se aplica en vivo y cuenta una sola vez la pulsación tras un modal',
     (tester) async {
       late Directory dir;
       late PenPreferencesController prefs;
       await tester.runAsync(() async {
         dir = await Directory.systemTemp.createTemp('nala-toggle-modal-');
         prefs = await PenPreferencesController.open(dir.path);
-        await prefs.update(
+      });
+      await editor(tester, prefs: prefs);
+      await tester.runAsync(
+        () => prefs.update(
           const PenSettings(
             buttonTool: PenButtonTool.highlighter,
             buttonMode: PenButtonMode.toggle,
           ),
-        );
-      });
-      await editor(tester, prefs: prefs);
+        ),
+      );
       await nativeEdge(tester, 'button', true);
       await tester.pump();
       expect(selectedTool(tester), EditorTool.highlighter);
-      await tester.tap(find.byTooltip('Ajustes del lápiz'));
+      await tester.tap(find.byTooltip('Más herramientas'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancelar'));
+      await tester.tap(find.byTooltip('Cerrar herramientas'));
       await tester.pumpAndSettle();
       // Android resamples the still-held physical button on each ACTION_DOWN.
       await nativeEdge(tester, 'button', true);
       await tester.pump();
       expect(selectedTool(tester), EditorTool.highlighter);
-      await tester.tap(find.byTooltip('Ajustes del lápiz'));
+      await tester.tap(find.byTooltip('Más herramientas'));
       await tester.pumpAndSettle();
       await nativeEdge(tester, 'button', false);
-      await tester.tap(find.text('Cancelar'));
+      await tester.tap(find.byTooltip('Cerrar herramientas'));
       await tester.pumpAndSettle();
       await nativeEdge(tester, 'button', true);
       await tester.pump();

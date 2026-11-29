@@ -9,6 +9,8 @@ import 'package:apuntes/backup/backup_files.dart';
 import 'package:apuntes/backup/backup_service.dart';
 import 'package:apuntes/bootstrap.dart';
 import 'package:apuntes/document/notebook.dart';
+import 'package:apuntes/editor/pen_preferences.dart';
+import 'package:apuntes/editor/pen_settings_dialog.dart';
 import 'package:apuntes/library/library_controller.dart';
 import 'package:apuntes/library/library_screen.dart';
 import 'package:apuntes/library/library_settings_screen.dart';
@@ -162,6 +164,75 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('Ajustes lee y guarda las preferencias del lápiz compartidas', (
+    tester,
+  ) async {
+    late Directory root;
+    late PenPreferencesController preferences;
+    await tester.runAsync(() async {
+      root = await Directory.systemTemp.createTemp('nala-pen-settings-');
+      preferences = await PenPreferencesController.open(root.path);
+      await preferences.update(
+        const PenSettings(pressure: .6, stabilization: .12),
+      );
+    });
+    addTearDown(() => root.delete(recursive: true));
+    final repository = MemoryRepository();
+    final chatGpt = ChatGptClient();
+    addTearDown(chatGpt.dispose);
+    final services = AppServices(
+      root: root.path,
+      deviceId: 'pc',
+      repository: repository,
+      assets: MemoryAssets(),
+      library: LibraryController(repository: repository, deviceId: 'pc'),
+      chatGpt: chatGpt,
+      penPreferences: preferences,
+    );
+    addTearDown(services.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LibrarySettingsScreen(
+          services: services,
+          readInstalledVersion: () async => '0.7.16',
+        ),
+      ),
+    );
+    final tile = find.widgetWithText(ListTile, 'Lápiz y S Pen');
+    expect(tile, findsOneWidget);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(find.byType(PenSettingsDialog), findsOneWidget);
+    expect(tester.widgetList<Slider>(find.byType(Slider)).map((s) => s.value), [
+      .6,
+      .12,
+    ]);
+
+    final mode = find.byType(DropdownButtonFormField<PenButtonMode>);
+    await tester.ensureVisible(mode);
+    await tester.tap(mode);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pulsar para alternar').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aplicar'));
+    await tester.pumpAndSettle();
+    expect(preferences.value.buttonMode, PenButtonMode.toggle);
+
+    final deadline = DateTime.now().add(const Duration(seconds: 3));
+    PenSettings? persisted;
+    do {
+      persisted = await tester.runAsync(
+        () async => (await PenPreferencesController.open(root.path)).value,
+      );
+      await tester.pump();
+    } while (persisted?.buttonMode != PenButtonMode.toggle &&
+        DateTime.now().isBefore(deadline));
+    expect(persisted?.buttonMode, PenButtonMode.toggle);
+    expect(persisted?.pressure, .6);
+    expect(persisted?.stabilization, .12);
+  });
+
   testWidgets('Ajustes abre el backup y el servidor desde la biblioteca', (
     tester,
   ) async {
@@ -217,10 +288,19 @@ void main() {
     await tester.pumpAndSettle();
 
     final title = find.widgetWithText(AppBar, 'Ajustes');
+    Future<void> tapSetting(String label) async {
+      final setting = find.text(label);
+      await tester.ensureVisible(setting);
+      await tester.pumpAndSettle();
+      await tester.tap(setting);
+      await tester.pump();
+    }
+
     expect(title, findsOneWidget);
     expect(find.text('Apariencia'), findsOneWidget);
+    expect(find.text('Lápiz y S Pen'), findsOneWidget);
     expect(find.text('Buscar actualizaciones'), findsOneWidget);
-    await tester.tap(find.text('ChatGPT'));
+    await tapSetting('ChatGPT');
     final continueWithChatGpt = find.ancestor(
       of: find.text('Continuar con ChatGPT'),
       matching: find.byWidgetPredicate(
@@ -233,7 +313,7 @@ void main() {
     expect(continueWithChatGpt, findsOneWidget);
     await tester.tap(find.text('Cerrar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Backup de la biblioteca'));
+    await tapSetting('Backup de la biblioteca');
     await tester.pumpAndSettle();
     final backup = find.byType(BackupDialog);
     expect(backup, findsOneWidget);
@@ -245,7 +325,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(title, findsOneWidget);
 
-    await tester.tap(find.text('Servidor privado'));
+    await tapSetting('Servidor privado');
     await tester.pumpAndSettle();
     expect(find.text('Servidor de Nala'), findsOneWidget);
     expect(find.text('URL del servidor'), findsOneWidget);
@@ -264,8 +344,7 @@ void main() {
 
     await tester.tap(settings);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Backup de la biblioteca'));
-    await tester.pumpAndSettle();
+    await tapSetting('Backup de la biblioteca');
     await tester.tap(find.text('Abrir backup'));
     final restore = find.text('Recuperar copias');
     await _waitFor(tester, restore);

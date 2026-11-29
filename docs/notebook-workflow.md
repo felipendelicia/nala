@@ -2,13 +2,13 @@
 
 ## Elementos reutilizables
 
-Seleccioná trazos, textos, imágenes o fórmulas con Selección. Abrí Más herramientas → Guardar elemento y escribí un nombre. Más herramientas → Elementos reutilizables abre tu biblioteca: podés buscar, renombrar, borrar o tocar un elemento para insertarlo. Cada inserción crea una copia independiente que se adapta a la hoja. Podés moverla, cambiar su tamaño o girarla con las herramientas de selección.
+Para abrir los elementos guardados, habilitá **Elementos reutilizables** en **Más herramientas → Personalizar barra**. Desde ese acceso podés buscar, renombrar, borrar o insertar un elemento. Cada inserción crea una copia independiente que se adapta a la hoja. Podés moverla, cambiar su tamaño o girarla con las herramientas de selección.
 
 La biblioteca se guarda en el dispositivo y entra en el backup completo. Las imágenes y fórmulas mantienen sus recursos; las marcas de audio de un apunte quedan asociadas a ese apunte.
 
 ## Enlaces entre apuntes
 
-Más herramientas → Enlace a otro apunte permite elegir un cuaderno y una página. Inserta un texto subrayado con el destino. Para agregar el enlace a una imagen, texto o fórmula existente, seleccioná ese objeto y elegí Enlazar selección. Abrir enlace navega a la página; Quitar enlace elimina esa asociación.
+Habilitá **Enlace a otro apunte** en **Más herramientas → Personalizar barra**. Desde ese acceso elegís un cuaderno y una página para insertar un texto subrayado con el destino.
 
 En modo lectura, tocá el objeto enlazado para abrir su destino. Arrastrar sobre él sigue desplazando la hoja. Si el apunte está abierto, Nala reutiliza su pestaña y conserva los cambios. Los enlaces se navegan dentro de Nala y se mantienen al restaurar un backup.
 
@@ -20,9 +20,9 @@ Bloquear objetos fija los objetos seleccionados para que no se muevan ni borren 
 
 ## Fórmulas LaTeX
 
-Más herramientas → Insertar fórmula LaTeX abre un editor con vista previa. Escribí código matemático como `\frac{a}{b}`, `\sqrt{x}`, `\sum_{i=1}^{n} i` o `\int_0^1 x^2\,dx`. Guardá cuando la vista previa muestre la fórmula deseada. Podés cambiar su tamaño con las herramientas de selección. El editor indica los errores de sintaxis antes de guardar.
+Habilitá **Insertar fórmula LaTeX** en **Más herramientas → Personalizar barra** para abrir el editor de fórmulas. Escribí código matemático como `\frac{a}{b}`, `\sqrt{x}`, `\sum_{i=1}^{n} i` o `\int_0^1 x^2\,dx`. Guardá cuando la vista previa muestre la fórmula deseada. Podés cambiar su tamaño con las herramientas de selección. El editor indica los errores de sintaxis antes de guardar.
 
-Para cambiar una fórmula, seleccionála y abrí Editar fórmula. Se conserva su código y se genera una imagen transparente que aparece en la hoja, los elementos guardados, la sincronización y el PDF. La escritura y el renderizado funcionan localmente.
+Nala conserva el código de la fórmula y genera una imagen transparente para la hoja, los elementos guardados, la sincronización y el PDF. La escritura y el renderizado funcionan localmente.
 
 ## Personalizar la barra
 
@@ -32,7 +32,7 @@ En **Personalizar barra → Colores rápidos**, elegí hasta tres colores para u
 
 Mantené pulsada el asa **Mover barra de herramientas** y arrastrala sin levantar el S Pen. En PC podés hacer el mismo gesto con el mouse. Tocá **Acoplar barra** para devolverla a la posición configurada.
 
-Más herramientas queda siempre accesible y contiene los controles que hayas ocultado. En modo lectura, la barra de edición se oculta para dejar más espacio a la hoja.
+**Más herramientas** queda accesible desde la barra de edición y desde el encabezado en modo lectura.
 
 ## Backup completo y restauración
 

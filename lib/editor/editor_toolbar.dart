@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../document/notebook.dart';
-import '../ui/app_theme.dart';
 import 'toolbar_preferences.dart';
 
 class EditorToolbar extends StatelessWidget {
@@ -16,14 +15,8 @@ class EditorToolbar extends StatelessWidget {
     required this.canRedo,
     required this.onUndo,
     required this.onRedo,
-    required this.onDeleteSelection,
-    required this.pattern,
-    required this.onPattern,
-    required this.onApplyPattern,
-    this.onPenSettings,
     this.onOpenMenu,
     this.onMoreTools,
-    this.chatAction,
     this.dragHandle,
     this.floating = false,
     this.moreToolsActive = false,
@@ -38,13 +31,7 @@ class EditorToolbar extends StatelessWidget {
   final ValueChanged<double> onWidth;
   final bool canUndo, canRedo;
   final VoidCallback onUndo, onRedo;
-  final VoidCallback? onDeleteSelection;
-  final PaperPattern? pattern;
-  final ValueChanged<PaperPattern> onPattern;
-  final VoidCallback? onApplyPattern;
-  final VoidCallback? onPenSettings;
   final VoidCallback? onOpenMenu, onMoreTools;
-  final Widget? chatAction;
   final Widget? dragHandle;
   final bool floating;
   final bool moreToolsActive;
@@ -212,11 +199,6 @@ class EditorToolbar extends StatelessWidget {
         ),
       ),
     );
-    controls[ToolbarAction.penSettings] = button(
-      ToolbarAction.penSettings,
-      Icons.tune,
-      onPenSettings,
-    );
     controls[ToolbarAction.undo] = button(
       ToolbarAction.undo,
       Icons.undo,
@@ -227,50 +209,6 @@ class EditorToolbar extends StatelessWidget {
       Icons.redo,
       canRedo ? onRedo : null,
     );
-    if (onDeleteSelection != null) {
-      controls[ToolbarAction.deleteSelection] = button(
-        ToolbarAction.deleteSelection,
-        Icons.delete_outline,
-        onDeleteSelection,
-      );
-    }
-    if (pattern != null) {
-      controls[ToolbarAction.paper] = PopupMenuButton<PaperPattern>(
-        tooltip: 'Tipo de hoja',
-        onOpened: onOpenMenu,
-        onCanceled: onOpenMenu,
-        initialValue: pattern,
-        onSelected: onPattern,
-        itemBuilder: (_) => [
-          for (final p in PaperPattern.values)
-            PopupMenuItem(value: p, child: Text(paperLabel(p.index))),
-        ],
-        child: SizedBox(
-          height: 48,
-          width: vertical ? 48 : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.description_outlined, size: 21),
-                if (!vertical) ...[
-                  const SizedBox(width: 8),
-                  Text(paperLabel(pattern!.index)),
-                ],
-              ],
-            ),
-          ),
-        ),
-      );
-      if (onApplyPattern != null) {
-        controls[ToolbarAction.applyPaper] = button(
-          ToolbarAction.applyPaper,
-          Icons.layers_outlined,
-          onApplyPattern,
-        );
-      }
-    }
     const icons = <ToolbarAction, IconData>{
       ToolbarAction.text: Icons.text_fields,
       ToolbarAction.image: Icons.image_outlined,
@@ -346,7 +284,6 @@ class EditorToolbar extends StatelessWidget {
                 ),
               ),
             ),
-            ?chatAction,
             ?more,
           ],
         ),

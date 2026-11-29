@@ -42,12 +42,10 @@ import '../audio/comment_audio_player.dart';
 import 'comment_dialog.dart';
 import 'comments_panel.dart';
 import '../ui/app_theme.dart';
-import '../ui/appearance.dart';
 import '../ui/fullscreen.dart';
 import 'editor_controller.dart';
 import 'editor_toolbar.dart';
 import 'draft_ink.dart';
-import 'pen_settings_dialog.dart';
 import 'pen_preferences.dart';
 import 'stylus_button_bridge.dart';
 import 'zoom_controls.dart';
@@ -128,7 +126,15 @@ class EditorScreen extends StatefulWidget {
   State<EditorScreen> createState() => _EditorScreenState();
 }
 
-enum _SheetMenuAction { copy, cut, pasteImage, pasteSelection, insertImage }
+enum _SheetMenuAction {
+  pasteImage,
+  pasteSelection,
+  copy,
+  cut,
+  duplicate,
+  delete,
+  insertImage,
+}
 
 class _EditorScreenState extends State<EditorScreen>
     with WidgetsBindingObserver {
@@ -176,10 +182,8 @@ class _EditorScreenState extends State<EditorScreen>
     widget.registerDismissChatGpt?.call(dismissChatGpt);
     unawaited(loadFavorites());
     unawaited(loadToolbarPreferences());
-    settings = widget.penPreferences?.value ?? const PenSettings();
-    pressureSensitivity = settings.pressure;
-    stabilization = settings.stabilization;
-    router.preserveButtonOnReset = settings.buttonMode == PenButtonMode.toggle;
+    readPenSettings();
+    widget.penPreferences?.addListener(penSettingsChanged);
     WidgetsBinding.instance.addObserver(this);
     chatFocus.addListener(chatFocusChanged);
     if (widget.active) startButtonBridge();
@@ -205,6 +209,11 @@ class _EditorScreenState extends State<EditorScreen>
   @override
   void didUpdateWidget(EditorScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.penPreferences != widget.penPreferences) {
+      oldWidget.penPreferences?.removeListener(penSettingsChanged);
+      widget.penPreferences?.addListener(penSettingsChanged);
+      penSettingsChanged();
+    }
     if (oldWidget.cloud != widget.cloud) {
       oldWidget.cloud?.removeListener(retryRemoteWhenSynced);
       listenForRemoteChanges();
@@ -346,14 +355,9 @@ class _EditorScreenState extends State<EditorScreen>
         final availableWidth =
             constraints.maxWidth -
             (showChatGpt && dockChatGpt ? chatPanelWidth : 0);
-        // Keep the grip, dock button and trailing shortcuts in view even
+        // Keep the grip, dock button and tools menu in view even
         // when the rest of the toolbar needs to scroll.
-        final minimumWidth =
-            44.0 +
-            48.0 +
-            8.0 +
-            (sheetReady ? 48.0 : 0.0) +
-            (hasChatGpt ? 48.0 : 0.0);
+        const minimumWidth = 44.0 + 48.0 + 8.0 + 48.0;
         if (constraints.maxHeight < height || availableWidth < minimumWidth) {
           return const SizedBox.shrink();
         }
@@ -386,8 +390,6 @@ class _EditorScreenState extends State<EditorScreen>
   bool pastingImage = false;
   bool get canPasteImage => SystemImageClipboard.supported && assets != null;
   ShapeKind? shape;
-  bool ruler = false;
-  double rulerAngle = 0;
   final shapePreview = ValueNotifier<InkStroke?>(null);
   Timer? holdTimer;
   Offset? holdAnchor;
@@ -624,6 +626,7 @@ class _EditorScreenState extends State<EditorScreen>
       }
     }
     if (next == null || next == tool) return;
+    cancelPageMenuHold();
     final keepSelection =
         tool == EditorTool.selection || next == EditorTool.selection;
     router.changeInkTool(() {
@@ -751,6 +754,7 @@ class _EditorScreenState extends State<EditorScreen>
       return;
     }
     if (tool == EditorTool.pen || tool == EditorTool.highlighter) {
+      if (selected.isNotEmpty) setState(() {});
       if (tool == EditorTool.pen && shape != null) {
         shapePreview.value = ShapeTools.stroke(
           shape!,
@@ -777,7 +781,7 @@ class _EditorScreenState extends State<EditorScreen>
             ? PressureCurve.uniform
             : PressureCurve.expressive,
       );
-      // The live painter is already mounted: first contact needs no UI rebuild.
+      // The live painter is already mounted for ordinary writing.
       return;
     }
     // A synthetic handoff is not deliberate eraser contact. Movement or a
@@ -818,17 +822,12 @@ class _EditorScreenState extends State<EditorScreen>
           (latest! - holdAnchor!).distance > 2 / view.scale;
       if (shapePreview.value != null && !moved) return;
       shapePreview.value = null;
-      final constrained = ruler && gestureTool == EditorTool.pen
-          ? ShapeTools.project(start!, latest!, rulerAngle)
-          : latest!;
-      draft.add(
-        InkPoint(x: constrained.dx, y: constrained.dy, pressure: p.pressure),
-      );
+      draft.add(p);
       if (moved) {
         holdAnchor = latest;
         holdTimer?.cancel();
       }
-      if (moved && gestureTool == EditorTool.pen && !ruler) {
+      if (moved && gestureTool == EditorTool.pen) {
         holdTimer = Timer(const Duration(milliseconds: 650), () {
           if (!mounted || disposing || draft.isEmpty || start == null) return;
           shapePreview.value = ShapeTools.recognize(
@@ -885,19 +884,9 @@ class _EditorScreenState extends State<EditorScreen>
     holdTimer?.cancel();
     final strokeId = const Uuid().v4();
     final point = inkPoint(event);
-    final constrained = ruler && gestureTool == EditorTool.pen
-        ? ShapeTools.project(start!, Offset(point.x, point.y), rulerAngle)
-        : Offset(point.x, point.y);
     var stroke =
         shapePreview.value?.copyWith(id: strokeId) ??
-        draft.finish(
-          strokeId,
-          endpoint: InkPoint(
-            x: constrained.dx,
-            y: constrained.dy,
-            pressure: point.pressure,
-          ),
-        );
+        draft.finish(strokeId, endpoint: point);
     if (stroke != null && gestureRecordingId != null) {
       stroke = stroke.copyWith(
         audioRecordingId: gestureRecordingId,
@@ -956,35 +945,21 @@ class _EditorScreenState extends State<EditorScreen>
     });
   }
 
-  Future<void> penSettings() async {
+  void readPenSettings() {
+    settings = widget.penPreferences?.value ?? const PenSettings();
+    pressureSensitivity = settings.pressure;
+    stabilization = settings.stabilization;
+    router.preserveButtonOnReset = settings.buttonMode == PenButtonMode.toggle;
+  }
+
+  void penSettingsChanged() {
+    if (disposing) return;
     router.reset();
-    final result = await showDialog<PenSettings>(
-      context: context,
-      builder: (_) => PenSettingsDialog(settings: settings),
-    );
-    if (result != null && mounted) {
-      setState(() {
-        settings = result;
-        router.preserveButtonOnReset =
-            result.buttonMode == PenButtonMode.toggle;
-        buttonPreviousTool = null;
-        pressureSensitivity = result.pressure;
-        stabilization = result.stabilization;
-      });
-      try {
-        await widget.penPreferences?.update(result);
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Ajustes aplicados. No se pudieron guardar para la próxima sesión.',
-              ),
-            ),
-          );
-        }
-      }
-    }
+    setState(() {
+      if (buttonPreviousTool != null) tool = buttonPreviousTool!;
+      buttonPreviousTool = null;
+      readPenSettings();
+    });
   }
 
   void changeInkColor(int color) {
@@ -1145,19 +1120,10 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void editSelectedText() {
-    final object = page.objects
-        .where(
-          (o) =>
-              selected.contains(o.id) &&
-              !o.locked &&
-              o.kind == PageObjectKind.text,
-        )
-        .firstOrNull;
-    if (object == null) {
-      message('Seleccioná un cuadro de texto para editarlo.');
-      return;
+    final object = selectedObject;
+    if (selected.length == 1 && object?.kind == PageObjectKind.text) {
+      unawaited(insertText(existing: object));
     }
-    unawaited(insertText(existing: object));
   }
 
   PageObject? get selectedObject => page.objects
@@ -1245,15 +1211,14 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
-  Future<void> insertLatex({PageObject? existing}) async {
-    if (reading || assets == null || existing?.locked == true) return;
+  Future<void> insertLatex() async {
+    if (reading || assets == null) return;
     router.reset();
     final target = page;
     try {
       final result = await showLatexEditor(
         context,
         assets: assets!,
-        object: existing,
         position: insertionPoint,
         maxWidth: math.max(1.0, target.width - 48),
         maxHeight: math.max(1.0, target.height - 48),
@@ -1264,36 +1229,9 @@ class _EditorScreenState extends State<EditorScreen>
         x: result.x.clamp(0, math.max(0, target.width - result.width)),
         y: result.y.clamp(0, math.max(0, target.height - result.height)),
       );
-      await applyObject(target.id, placed, create: existing == null);
+      await applyObject(target.id, placed, create: true);
     } catch (_) {
       message('No se pudo guardar la fórmula.');
-    }
-  }
-
-  void editLatex() {
-    final object = selectedObject;
-    if (object?.kind != PageObjectKind.latex) {
-      message('Seleccioná una fórmula para editar su código.');
-      return;
-    }
-    unawaited(insertLatex(existing: object));
-  }
-
-  Future<void> saveElement() async {
-    if (reading || root == null || selected.isEmpty) return;
-    router.reset();
-    try {
-      final value = await saveSelectionAsElement(
-        context,
-        store: ElementStore(root: root!),
-        page: page,
-        ids: Set.of(selected),
-      );
-      if (value != null) message('Elemento guardado: ${value.name}');
-    } catch (e) {
-      message(
-        e is FormatException ? e.message : 'No se pudo guardar el elemento.',
-      );
     }
   }
 
@@ -1341,13 +1279,8 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
-  Future<void> insertLink({bool attach = false}) async {
+  Future<void> insertLink() async {
     if (reading) return;
-    final existing = attach ? selectedObject : null;
-    if (attach && existing == null) {
-      message('Seleccioná un texto, imagen o fórmula.');
-      return;
-    }
     router.reset();
     final target = page;
     try {
@@ -1358,19 +1291,17 @@ class _EditorScreenState extends State<EditorScreen>
       if (!mounted || choice == null) return;
       final point = insertionPoint;
       final w = math.min(320.0, math.max(1.0, target.width - 48));
-      final object =
-          existing?.copyWith(link: choice.link) ??
-          PageObject(
-            id: const Uuid().v4(),
-            kind: PageObjectKind.text,
-            x: point.dx.clamp(0, math.max(0, target.width - w)),
-            y: point.dy.clamp(0, math.max(0, target.height - 56)),
-            width: w,
-            height: 56,
-            text: choice.label,
-            link: choice.link,
-          );
-      await applyObject(target.id, object, create: existing == null);
+      final object = PageObject(
+        id: const Uuid().v4(),
+        kind: PageObjectKind.text,
+        x: point.dx.clamp(0, math.max(0, target.width - w)),
+        y: point.dy.clamp(0, math.max(0, target.height - 56)),
+        width: w,
+        height: 56,
+        text: choice.label,
+        link: choice.link,
+      );
+      await applyObject(target.id, object, create: true);
     } catch (_) {
       message('No se pudieron cargar los apuntes para enlazar.');
     }
@@ -1392,12 +1323,6 @@ class _EditorScreenState extends State<EditorScreen>
       }
     }
     message('El apunte o la página de destino no está disponible.');
-  }
-
-  void removeLink() {
-    final object = selectedObject;
-    if (reading || object?.link == null) return;
-    unawaited(applyObject(page.id, object!.copyWith(link: null)));
   }
 
   void lockSelection() {
@@ -1428,13 +1353,13 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   List<Widget> workflowActions(void Function(VoidCallback) run) {
-    Widget action(String label, IconData icon, VoidCallback? callback) =>
+    Widget action(String label, IconData icon, VoidCallback callback) =>
         SizedBox(
           width: 96,
           child: Tooltip(
             message: label,
             child: TextButton(
-              onPressed: callback == null ? null : () => run(callback),
+              onPressed: () => run(callback),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1447,57 +1372,12 @@ class _EditorScreenState extends State<EditorScreen>
         );
     final object = selectedObject;
     return [
-      action(
-        'Elementos reutilizables',
-        Icons.collections_bookmark_outlined,
-        root == null ? null : insertElement,
-      ),
-      action(
-        'Guardar elemento',
-        Icons.bookmark_add_outlined,
-        root == null || selected.isEmpty ? null : saveElement,
-      ),
-      action(
-        'Insertar fórmula LaTeX',
-        Icons.functions,
-        assets == null ? null : () => insertLatex(),
-      ),
-      action(
-        'Editar fórmula',
-        Icons.edit_note,
-        object?.kind == PageObjectKind.latex ? editLatex : null,
-      ),
-      action(
-        'Editar imagen',
-        Icons.crop,
-        object?.kind == PageObjectKind.image ? editImage : null,
-      ),
-      action(
-        'Bloquear objetos',
-        Icons.lock_outline,
-        object == null ? null : lockSelection,
-      ),
-      action(
-        'Desbloquear objetos',
-        Icons.lock_open,
-        page.objects.any((o) => o.locked) ? unlockObjects : null,
-      ),
-      action('Enlace a otro apunte', Icons.link, () => insertLink()),
-      action(
-        'Enlazar selección',
-        Icons.add_link,
-        object == null ? null : () => insertLink(attach: true),
-      ),
-      action(
-        'Abrir enlace',
-        Icons.open_in_new,
-        object?.link == null ? null : () => openPageLink(object!.link!),
-      ),
-      action(
-        'Quitar enlace',
-        Icons.link_off,
-        object?.link == null ? null : removeLink,
-      ),
+      if (object?.kind == PageObjectKind.image && assets != null)
+        action('Editar imagen', Icons.crop, editImage),
+      if (object != null)
+        action('Bloquear objetos', Icons.lock_outline, lockSelection),
+      if (page.objects.any((o) => o.locked))
+        action('Desbloquear objetos', Icons.lock_open, unlockObjects),
     ];
   }
 
@@ -1872,15 +1752,6 @@ class _EditorScreenState extends State<EditorScreen>
     if (mounted && !disposing) setState(() {});
   }
 
-  Widget chatGptButton() => IconButton(
-    tooltip: 'ChatGPT',
-    icon: const ChatGptLogo(),
-    padding: const EdgeInsets.all(4),
-    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-    onPressed: toggleChatGpt,
-    isSelected: showChatGpt,
-  );
-
   void openStudyPage(String id) {
     if (!widget.active) return;
     final index = controller.notebook.pages.indexWhere((page) => page.id == id);
@@ -2074,84 +1945,158 @@ class _EditorScreenState extends State<EditorScreen>
       }
     }
     final rasterScale = view.scale * MediaQuery.devicePixelRatioOf(context);
-    return ClipRect(
-      child: Listener(
-        key: const ValueKey('document-viewport'),
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: pointerDown,
-        onPointerMove: (e) {
-          if (pageMenuPointer == e.pointer &&
-              (e.localPosition - pageMenuOrigin!).distance > kTouchSlop) {
-            cancelPageMenuHold();
-          }
-          if (linkPointer == e.pointer &&
-              (e.localPosition - linkPressPosition!).distance > 8) {
-            pressedLink = null;
-          }
-          router.move(sample(e));
-        },
-        onPointerUp: (e) {
-          if (pageMenuPointer == e.pointer) cancelPageMenuHold();
-          router.up(sample(e));
-          if (linkPointer == e.pointer) {
-            final link = pressedLink;
-            pressedLink = null;
-            linkPointer = null;
-            if (reading &&
-                link != null &&
-                (e.localPosition - linkPressPosition!).distance <= 8) {
-              openPageLink(link);
-            }
-          }
-        },
-        onPointerCancel: (e) {
-          if (pageMenuPointer == e.pointer) cancelPageMenuHold();
+    final canvas = Listener(
+      key: const ValueKey('document-viewport'),
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: pointerDown,
+      onPointerMove: (e) {
+        final press = pageMenuPress;
+        if (press != null &&
+            press.pointer == e.pointer &&
+            (e.localPosition - press.origin).distance >
+                (press.stylus ? 4.0 : kTouchSlop)) {
+          cancelPageMenuHold();
+        }
+        if (linkPointer == e.pointer &&
+            (e.localPosition - linkPressPosition!).distance > 8) {
+          pressedLink = null;
+        }
+        router.move(sample(e));
+      },
+      onPointerUp: (e) {
+        if (pageMenuPress?.pointer == e.pointer) cancelPageMenuHold();
+        router.up(sample(e));
+        if (linkPointer == e.pointer) {
+          final link = pressedLink;
           pressedLink = null;
           linkPointer = null;
-          router.cancel(e.pointer);
-        },
-        onPointerHover: (e) => router.hover(sample(e)),
-        onPointerPanZoomUpdate: (e) {
-          navigate(
-            e.panDelta.dx,
-            e.panDelta.dy,
-            e.scale / trackpadScale,
-            math.Point(e.localPosition.dx, e.localPosition.dy),
-          );
-          trackpadScale = e.scale;
-        },
-        onPointerPanZoomStart: (_) {
-          cancelPageMenuHold();
-          trackpadScale = 1;
-        },
-        onPointerPanZoomEnd: (_) {
-          trackpadScale = 1;
-        },
-        onPointerSignal: (e) {
-          if (e is! PointerScrollEvent || router.isWriting) return;
-          cancelPageMenuHold();
-          final zooming = HardwareKeyboard.instance.isControlPressed;
-          navigate(
-            zooming ? 0 : -e.scrollDelta.dx,
-            zooming ? 0 : -e.scrollDelta.dy,
-            zooming ? math.exp(-e.scrollDelta.dy / 500) : 1,
-            math.Point(e.localPosition.dx, e.localPosition.dy),
-          );
-        },
-        child: ColoredBox(
-          color: Theme.of(context).brightness == Brightness.dark
-              ? Colors.black
-              : const Color(0xffeeeeee),
-          child: Stack(
-            children: [
-              for (final index in visible)
-                buildPage(index, visible, rasterScale),
-            ],
-          ),
+          if (reading &&
+              link != null &&
+              (e.localPosition - linkPressPosition!).distance <= 8) {
+            openPageLink(link);
+          }
+        }
+      },
+      onPointerCancel: (e) {
+        if (pageMenuPress?.pointer == e.pointer) cancelPageMenuHold();
+        pressedLink = null;
+        linkPointer = null;
+        router.cancel(e.pointer);
+      },
+      onPointerHover: (e) => router.hover(sample(e)),
+      onPointerPanZoomUpdate: (e) {
+        navigate(
+          e.panDelta.dx,
+          e.panDelta.dy,
+          e.scale / trackpadScale,
+          math.Point(e.localPosition.dx, e.localPosition.dy),
+        );
+        trackpadScale = e.scale;
+      },
+      onPointerPanZoomStart: (_) {
+        cancelPageMenuHold();
+        trackpadScale = 1;
+      },
+      onPointerPanZoomEnd: (_) {
+        trackpadScale = 1;
+      },
+      onPointerSignal: (e) {
+        if (e is! PointerScrollEvent || router.isWriting) return;
+        cancelPageMenuHold();
+        final zooming = HardwareKeyboard.instance.isControlPressed;
+        navigate(
+          zooming ? 0 : -e.scrollDelta.dx,
+          zooming ? 0 : -e.scrollDelta.dy,
+          zooming ? math.exp(-e.scrollDelta.dy / 500) : 1,
+          math.Point(e.localPosition.dx, e.localPosition.dy),
+        );
+      },
+      child: ColoredBox(
+        color: Theme.of(context).brightness == Brightness.dark
+            ? Colors.black
+            : const Color(0xffeeeeee),
+        child: Stack(
+          children: [
+            for (final index in visible) buildPage(index, visible, rasterScale),
+          ],
         ),
       ),
     );
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          canvas,
+          if (!reading &&
+              start == null &&
+              selected.isNotEmpty &&
+              pageReady(page) &&
+              SelectionOperations.editableIds(page, selected).isNotEmpty)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 12,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: selectionActions(),
+              ),
+            ),
+        ],
+      ),
+    );
   }
+
+  Widget selectionActions() => Listener(
+    // Keep the canvas pointer router from treating a toolbar tap as ink.
+    behavior: HitTestBehavior.opaque,
+    child: Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHigh,
+      elevation: 3,
+      borderRadius: BorderRadius.circular(12),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          PopupMenuButton<double>(
+            tooltip: 'Tamaño de selección',
+            onOpened: router.reset,
+            onSelected: (scale) => transformSelection(scale: scale),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: .75, child: Text('Reducir al 75%')),
+              PopupMenuItem(value: 1.25, child: Text('Ampliar al 125%')),
+              PopupMenuItem(value: 2.0, child: Text('Ampliar al 200%')),
+            ],
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12),
+              child: SizedBox(
+                height: 48,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.open_in_full, size: 18),
+                    SizedBox(width: 8),
+                    Text('Tamaño'),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: () => transformSelection(rotate: true),
+            icon: const Icon(Icons.rotate_right),
+            label: const Text('Girar'),
+          ),
+          if (selected.length == 1 &&
+              selectedObject?.kind == PageObjectKind.text)
+            TextButton.icon(
+              onPressed: editSelectedText,
+              icon: const Icon(Icons.edit_note),
+              label: const Text('Editar texto'),
+            ),
+        ],
+      ),
+    ),
+  );
 
   double trackpadScale = 1;
 
@@ -2232,13 +2177,6 @@ class _EditorScreenState extends State<EditorScreen>
                     RepaintBoundary(
                       child: CustomPaint(
                         painter: ShapePreviewPainter(shapePreview, ink: draft),
-                      ),
-                    ),
-                  if (ready && active && ruler && !reading)
-                    CustomPaint(
-                      painter: RulerPainter(
-                        angle: rulerAngle,
-                        scale: view.scale,
                       ),
                     ),
                   if (ready)
@@ -2350,48 +2288,73 @@ class _EditorScreenState extends State<EditorScreen>
   Offset? linkPressPosition;
   int? linkPointer;
   Timer? pageMenuHold;
-  int? pageMenuPointer;
-  Offset? pageMenuOrigin;
+  ({int pointer, Offset origin, bool stylus})? pageMenuPress;
 
   void cancelPageMenuHold() {
     pageMenuHold?.cancel();
     pageMenuHold = null;
-    pageMenuPointer = null;
-    pageMenuOrigin = null;
+    pageMenuPress = null;
   }
 
-  void startPageMenuHold(PointerDownEvent event, Offset point) {
+  void startPageMenuHold(
+    PointerDownEvent event,
+    Offset point, {
+    required bool stylus,
+  }) {
     final pageId = page.id;
-    pageMenuPointer = event.pointer;
-    pageMenuOrigin = event.localPosition;
+    final initialSelection = selected;
+    pageMenuPress = (
+      pointer: event.pointer,
+      origin: event.localPosition,
+      stylus: stylus,
+    );
     pageMenuHold = Timer(kLongPressTimeout, () {
       cancelPageMenuHold();
-      if (acceptShortcut && !router.isWriting && page.id == pageId) {
-        unawaited(showSheetMenu(event.position, point));
+      if (!acceptShortcut ||
+          page.id != pageId ||
+          (!stylus && router.isWriting)) {
+        return;
       }
+      // A stationary tip may have started a dot or a lasso. Cancel the
+      // gesture and restore the selection before showing its actions.
+      router.reset();
+      if (!identical(selected, initialSelection)) {
+        setState(() => selected = initialSelection);
+      }
+      unawaited(showSheetMenu(event.position, point));
     });
   }
 
   Future<void> showSheetMenu(Offset position, Offset point) async {
     final pageId = page.id;
-    final canPasteSelection = !clipboard.isEmpty;
+    final hasSelection =
+        selected.isNotEmpty &&
+        SelectionOperations.editableIds(page, selected).isNotEmpty;
     final items = <PopupMenuEntry<_SheetMenuAction>>[
       if (canPasteImage)
-        PopupMenuItem(
+        const PopupMenuItem(
           value: _SheetMenuAction.pasteImage,
-          child: Text(canPasteSelection ? 'Pegar imagen' : 'Pegar'),
+          child: Text('Pegar imagen'),
         ),
-      if (canPasteSelection)
-        PopupMenuItem(
+      if (!clipboard.isEmpty)
+        const PopupMenuItem(
           value: _SheetMenuAction.pasteSelection,
-          child: Text(canPasteImage ? 'Pegar selección' : 'Pegar'),
+          child: Text('Pegar'),
         ),
-      if (selected.isNotEmpty) ...[
+      if (hasSelection) ...[
         const PopupMenuItem(
           value: _SheetMenuAction.copy,
           child: Text('Copiar'),
         ),
         const PopupMenuItem(value: _SheetMenuAction.cut, child: Text('Cortar')),
+        const PopupMenuItem(
+          value: _SheetMenuAction.duplicate,
+          child: Text('Duplicar'),
+        ),
+        const PopupMenuItem(
+          value: _SheetMenuAction.delete,
+          child: Text('Eliminar'),
+        ),
       ],
       if (assets != null)
         const PopupMenuItem(
@@ -2400,7 +2363,6 @@ class _EditorScreenState extends State<EditorScreen>
         ),
     ];
     if (items.isEmpty) return;
-    router.reset();
     final overlay =
         Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
     final action = await showMenu(
@@ -2421,6 +2383,10 @@ class _EditorScreenState extends State<EditorScreen>
         copySelection();
       case _SheetMenuAction.cut:
         copySelection(cut: true);
+      case _SheetMenuAction.duplicate:
+        duplicateSelection();
+      case _SheetMenuAction.delete:
+        deleteSelection();
       case _SheetMenuAction.insertImage:
         await insertImage(at: point);
       case null:
@@ -2429,7 +2395,10 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void pointerDown(PointerDownEvent event) {
-    cancelPageMenuHold();
+    final touch = event.kind == PointerDeviceKind.touch;
+    final stylus = event.kind == PointerDeviceKind.stylus;
+    // A palm arriving during pen contact does not replace the active gesture.
+    if (!touch || pageMenuPress?.stylus != true) cancelPageMenuHold();
     if (commentOpen || controller.deletedRemotely) return;
     if (widget.active) editorFocus.requestFocus();
     if (!widget.active) {
@@ -2547,10 +2516,11 @@ class _EditorScreenState extends State<EditorScreen>
     if (hit != null &&
         !reading &&
         !router.isWriting &&
-        !router.hasTouches &&
-        event.kind == PointerDeviceKind.touch &&
-        event.buttons == kPrimaryButton) {
-      startPageMenuHold(event, Offset(position.x, position.y));
+        (stylus || !router.hasTouches) &&
+        (touch || stylus) &&
+        event.buttons == kPrimaryButton &&
+        (assets != null || !clipboard.isEmpty || selected.isNotEmpty)) {
+      startPageMenuHold(event, Offset(position.x, position.y), stylus: stylus);
     }
     router.down(sample(event));
   }
@@ -2789,6 +2759,7 @@ class _EditorScreenState extends State<EditorScreen>
     disposing = true;
     WidgetsBinding.instance.removeObserver(this);
     buttonBridge.dispose();
+    widget.penPreferences?.removeListener(penSettingsChanged);
     holdTimer?.cancel();
     widget.cloud?.removeListener(retryRemoteWhenSynced);
     unawaited(remoteNotebookChanges?.cancel());
@@ -2825,12 +2796,8 @@ class _EditorScreenState extends State<EditorScreen>
             visible: {
               ToolbarAction.color,
               ToolbarAction.width,
-              ToolbarAction.penSettings,
               ToolbarAction.undo,
               ToolbarAction.redo,
-              ToolbarAction.paper,
-              ToolbarAction.applyPaper,
-              ToolbarAction.deleteSelection,
             },
           )
         : toolbarLayout,
@@ -2856,11 +2823,9 @@ class _EditorScreenState extends State<EditorScreen>
     },
     tool: tool,
     onTool: chooseTool,
-    onPenSettings: penSettings,
     onOpenMenu: router.reset,
-    onMoreTools: fallback || !sheetReady ? null : moreTools,
-    chatAction: !fallback && hasChatGpt ? chatGptButton() : null,
-    moreToolsActive: shape != null || ruler || selected.isNotEmpty,
+    onMoreTools: fallback ? null : moreTools,
+    moreToolsActive: shape != null,
     argb: argb,
     onColor: changeInkColor,
     width: width,
@@ -2875,36 +2840,11 @@ class _EditorScreenState extends State<EditorScreen>
       router.reset();
       controller.redo();
     },
-    onDeleteSelection: selected.isEmpty ? null : deleteSelection,
-    pattern: currentPage.background.pattern,
-    onPattern: (pattern) {
-      router.reset();
-      editPage((p) => p.copyWith(background: PageBackground.paper(pattern)));
-    },
-    onApplyPattern: !sheetReady || currentPage.background.pattern == null
-        ? null
-        : () {
-            router.reset();
-            controller.apply(
-              (book) => book.copyWith(
-                pages: book.pages
-                    .map(
-                      (p) => p.background.pattern == null
-                          ? p
-                          : p.copyWith(
-                              background: PageBackground.paper(
-                                currentPage.background.pattern!,
-                              ),
-                            ),
-                    )
-                    .toList(),
-              ),
-            );
-          },
   );
 
   Future<void> moreTools() async {
     router.reset();
+    final sheetId = page.id;
     await showDialog<void>(
       context: context,
       builder: (panelContext) {
@@ -2913,6 +2853,11 @@ class _EditorScreenState extends State<EditorScreen>
           router.reset();
           callback();
         }
+
+        final ready = pageReady(page);
+        final objectActions = !reading && ready
+            ? workflowActions(run)
+            : const <Widget>[];
 
         return Dialog(
           alignment: Alignment.topRight,
@@ -3001,12 +2946,14 @@ class _EditorScreenState extends State<EditorScreen>
                                 sheetReady: pageReady(page),
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 12,
-                              runSpacing: 12,
-                              children: workflowActions(run),
-                            ),
+                            if (objectActions.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 12,
+                                children: objectActions,
+                              ),
+                            ],
                             const Divider(height: 24),
                           ],
                           AdvancedToolbar(
@@ -3019,29 +2966,26 @@ class _EditorScreenState extends State<EditorScreen>
                                 selected = {};
                               }),
                             ),
-                            ruler: ruler,
-                            rulerAngle: rulerAngle,
-                            onRuler: () =>
-                                run(() => setState(() => ruler = !ruler)),
-                            onAngle: (value) =>
-                                run(() => setState(() => rulerAngle = value)),
-                            hasSelection: selected.isNotEmpty,
-                            canPaste: !clipboard.isEmpty,
-                            onCopy: () => run(() => copySelection()),
-                            onCut: () => run(() => copySelection(cut: true)),
-                            onDuplicate: () => run(duplicateSelection),
-                            onPaste: () => run(pasteSelection),
-                            onScale: (value) =>
-                                run(() => transformSelection(scale: value)),
-                            onRotate: () =>
-                                run(() => transformSelection(rotate: true)),
-                            onText: () => run(() => insertText()),
-                            onEditText: () => run(editSelectedText),
-                            onImage: assets == null
+                            pattern: ready ? page.background.pattern : null,
+                            onPattern: (pattern) => run(() {
+                              final current = page.background.pattern;
+                              if (page.id != sheetId ||
+                                  current == null ||
+                                  current == pattern) {
+                                return;
+                              }
+                              editPage(
+                                (p) => p.copyWith(
+                                  background: PageBackground.paper(pattern),
+                                ),
+                              );
+                            }),
+                            onImage: !ready || assets == null
                                 ? null
                                 : () => run(insertImage),
-                            onPasteImage: canPasteImage
-                                ? () => run(pasteImage)
+                            chatIcon: hasChatGpt ? const ChatGptLogo() : null,
+                            onChat: hasChatGpt
+                                ? () => run(toggleChatGpt)
                                 : null,
                             favorites: favoriteValues,
                             onFavorite: (value) =>
@@ -3060,7 +3004,8 @@ class _EditorScreenState extends State<EditorScreen>
                                     }
                                   }),
                             onTemplates:
-                                root == null ||
+                                !ready ||
+                                    root == null ||
                                     assets == null ||
                                     widget.pdf == null
                                 ? null
@@ -3240,7 +3185,6 @@ class _EditorScreenState extends State<EditorScreen>
                   ),
                 ),
                 actions: [
-                  AppearanceButton(beforeChange: router.reset),
                   IconButton(
                     tooltip: reading ? 'Modo editor' : 'Modo lectura',
                     isSelected: reading,
@@ -3263,10 +3207,7 @@ class _EditorScreenState extends State<EditorScreen>
                       onPressed: moreTools,
                       icon: const Icon(Icons.apps_outlined),
                     ),
-                  if (reading && hasChatGpt) chatGptButton(),
-                  if (widget.pdf != null &&
-                      widget.share != null &&
-                      MediaQuery.sizeOf(context).width >= 600)
+                  if (widget.pdf != null && widget.share != null)
                     IconButton(
                       tooltip: 'Compartir PDF',
                       onPressed: exporting || choosingShare ? null : sharePdf,
@@ -3283,8 +3224,6 @@ class _EditorScreenState extends State<EditorScreen>
                           rename();
                         case 'markdown':
                           editMarkdownPage();
-                        case 'share':
-                          sharePdf();
                         case 'export':
                           exportPdf();
                         case 'open':
@@ -3311,12 +3250,6 @@ class _EditorScreenState extends State<EditorScreen>
                         const PopupMenuItem(
                           value: 'markdown',
                           child: Text('Editar Markdown'),
-                        ),
-                      if (widget.pdf != null && widget.share != null)
-                        PopupMenuItem(
-                          value: 'share',
-                          enabled: !exporting && !choosingShare,
-                          child: const Text('Compartir PDF'),
                         ),
                       if (widget.pdf != null && widget.files != null)
                         PopupMenuItem(

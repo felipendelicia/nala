@@ -9,6 +9,8 @@ import '../backup/backup_dialog.dart';
 import '../backup/backup_files.dart';
 import '../backup/backup_service.dart';
 import '../bootstrap.dart';
+import '../editor/pen_preferences.dart';
+import '../editor/pen_settings_dialog.dart';
 import '../ui/appearance.dart';
 import '../ui/fullscreen.dart';
 import '../update/app_updates.dart';
@@ -35,8 +37,42 @@ class LibrarySettingsScreen extends StatefulWidget {
 class _LibrarySettingsScreenState extends State<LibrarySettingsScreen> {
   late final _installedVersion = widget.readInstalledVersion();
 
+  AppServices get _activeServices => widget.cloud?.services ?? widget.services;
+
+  Future<void> _openPenSettings() async {
+    final preferences = _activeServices.penPreferences;
+    if (preferences == null) return;
+    final settings = await showDialog<PenSettings>(
+      context: context,
+      builder: (_) => PenSettingsDialog(settings: preferences.value),
+    );
+    if (settings == null || !mounted) return;
+    if (!identical(preferences, _activeServices.penPreferences)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Cambió la biblioteca activa. Volvé a abrir Lápiz y S Pen.',
+          ),
+        ),
+      );
+      return;
+    }
+    try {
+      await preferences.update(settings);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ajustes aplicados. No se pudieron guardar para la próxima sesión.',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> _openBackup(BuildContext context) async {
-    final active = widget.cloud?.services ?? widget.services;
+    final active = _activeServices;
     final result = await showBackupDialog(
       context,
       service: BackupService(
@@ -91,6 +127,18 @@ class _LibrarySettingsScreenState extends State<LibrarySettingsScreen> {
                         onChanged: mode.changing
                             ? null
                             : (_) => toggleFullscreen(context, mode),
+                      ),
+                    ],
+                    if (_activeServices.penPreferences != null) ...[
+                      const Divider(indent: 56, endIndent: 16),
+                      ListTile(
+                        leading: const Icon(Icons.edit_outlined),
+                        title: const Text('Lápiz y S Pen'),
+                        subtitle: const Text(
+                          'Presión, suavizado y botón del lápiz.',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: _openPenSettings,
                       ),
                     ],
                     const Divider(indent: 56, endIndent: 16),

@@ -1,6 +1,6 @@
 # Lápiz y S Pen
 
-En el editor, abrí **Ajustes del lápiz** (icono de ajustes al lado del grosor). La ventana **Lápiz y S Pen** guarda la respuesta a la presión, el suavizado, la herramienta del botón y su comportamiento. Estas preferencias pertenecen al dispositivo y se conservan al cerrar/reabrir la aplicación.
+Desde la biblioteca, abrí **Ajustes → Lápiz y S Pen** para configurar la respuesta a la presión, el suavizado y el botón. Estas preferencias se guardan en el dispositivo.
 
 - **Mantener apretado:** usa la herramienta elegida y al soltar recupera la anterior. Por defecto es la goma.
 - **Pulsar para alternar:** cada pulsación cambia entre la herramienta del botón y la que estabas usando.

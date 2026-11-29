@@ -4,6 +4,84 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:apuntes/editor/toolbar_preferences.dart';
 
 void main() {
+  test('text is visible before colors in the default toolbar', () {
+    final layout = ToolbarLayout.defaults();
+    expect(layout.visible, contains(ToolbarAction.text));
+    expect(
+      layout.order.indexOf(ToolbarAction.text),
+      lessThan(layout.order.indexOf(ToolbarAction.color)),
+    );
+  });
+
+  test('version 1 adds text without reordering supported shortcuts', () {
+    final saved = <String, Object>{
+      'version': 1,
+      'dock': 'right',
+      'order': [
+        'latex',
+        'pen',
+        'highlighter',
+        'eraser',
+        'selection',
+        'color',
+        'width',
+        'penSettings',
+        'undo',
+        'redo',
+        'paper',
+        'applyPaper',
+        'text',
+        'image',
+        'link',
+        'elements',
+        'templates',
+        'search',
+        'study',
+        'audio',
+        'deleteSelection',
+      ],
+      'visible': ['latex', 'color', 'penSettings', 'paper', 'deleteSelection'],
+      'quickColors': [0xff24584b, 0xffe9ba3b],
+    };
+
+    final migrated = ToolbarLayout.fromJson(saved);
+
+    expect(migrated.dock, ToolbarDock.right);
+    expect(migrated.quickColors, [0xff24584b, 0xffe9ba3b]);
+    expect(migrated.visible, {
+      ToolbarAction.latex,
+      ToolbarAction.color,
+      ToolbarAction.text,
+    });
+    expect(migrated.order.map((action) => action.name), [
+      'latex',
+      'pen',
+      'highlighter',
+      'text',
+      'eraser',
+      'selection',
+      'color',
+      'width',
+      'undo',
+      'redo',
+      'image',
+      'link',
+      'elements',
+      'templates',
+      'search',
+      'study',
+      'audio',
+    ]);
+    expect(migrated.toJson()['version'], 2);
+
+    saved['visible'] = ['text', 'latex'];
+    final alreadyVisible = ToolbarLayout.fromJson(saved);
+    expect(
+      alreadyVisible.order.indexOf(ToolbarAction.text),
+      greaterThan(alreadyVisible.order.indexOf(ToolbarAction.redo)),
+    );
+  });
+
   test('toolbar order, visibility and dock survive reopening', () async {
     final root = await Directory.systemTemp.createTemp('nala-toolbar-');
     addTearDown(() => root.delete(recursive: true));
@@ -83,7 +161,7 @@ void main() {
       final prefs = await ToolbarPreferencesController.open(root.path);
       expect(prefs.layout.dock, ToolbarDock.top);
       expect(prefs.layout.visible.contains(ToolbarAction.pen), isTrue);
-      expect(prefs.layout.order.toSet().length, ToolbarAction.values.length);
+      expect(prefs.layout.order.toSet(), toolbarLabels.keys.toSet());
       prefs.dispose();
     },
   );

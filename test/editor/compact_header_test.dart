@@ -26,13 +26,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    for (final label in ['Grosor de tinta', 'Tipo de hoja']) {
-      expect(
-        tester.getSize(find.byTooltip(label)).height,
-        greaterThanOrEqualTo(48),
-        reason: label,
-      );
-    }
+    expect(
+      tester.getSize(find.byTooltip('Grosor de tinta')).height,
+      greaterThanOrEqualTo(48),
+    );
+    await tester.tap(find.byTooltip('Más herramientas'));
+    await tester.pumpAndSettle();
+    final paper = find.byTooltip('Tipo de hoja');
+    await tester.ensureVisible(paper);
+    expect(tester.getSize(paper).height, greaterThanOrEqualTo(48));
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });

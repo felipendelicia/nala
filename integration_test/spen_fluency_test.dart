@@ -70,12 +70,12 @@ void main() {
         tester,
         () => find.byType(LibraryScreen).evaluate().isNotEmpty,
       );
-      await tester.tap(find.text('S Pen'));
-      await waitFor(
-        tester,
-        () => find.byType(EditorScreen).evaluate().isNotEmpty,
-      );
-      await tester.tap(find.byTooltip('Ajustes del lápiz'));
+      await tester.tap(find.byTooltip('Ajustes'));
+      await tester.pumpAndSettle();
+      final penSettings = find.widgetWithText(ListTile, 'Lápiz y S Pen');
+      await tester.ensureVisible(penSettings);
+      await tester.pumpAndSettle();
+      await tester.tap(penSettings);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Goma'));
       await tester.pumpAndSettle();
@@ -93,6 +93,13 @@ void main() {
         () =>
             services.penPreferences!.value.buttonTool ==
             PenButtonTool.highlighter,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('S Pen'));
+      await waitFor(
+        tester,
+        () => find.byType(EditorScreen).evaluate().isNotEmpty,
       );
       final sheet = tester.renderObject<RenderBox>(
         find.byType(PaperCanvas).first,
