@@ -77,6 +77,96 @@ class _ControlledPage extends DeferredNotebookPage {
 }
 
 void main() {
+  testWidgets('el S Pen arrastra la barra lateral sin dibujar', (tester) async {
+    final controller = await mount(tester, size: const Size(720, 720));
+    final viewport = find.byKey(const ValueKey('document-viewport'));
+    final thumb = find.byKey(const ValueKey('sheet-navigation-thumb'));
+    final first = canvas(controller.notebook.pages.first.id);
+    expect(thumb, findsOneWidget);
+    expect(find.text('1/3'), findsOneWidget);
+    final initialSheet = tester.getTopLeft(first);
+    final initialThumb = tester.getRect(thumb);
+    expect(initialThumb.right, tester.getRect(viewport).right);
+
+    final pen = await tester.startGesture(
+      initialThumb.topCenter + const Offset(0, 5),
+      kind: PointerDeviceKind.stylus,
+    );
+    await tester.pump();
+    expect(tester.getTopLeft(first), initialSheet);
+
+    final palm = await tester.startGesture(
+      tester.getCenter(viewport),
+      kind: PointerDeviceKind.touch,
+    );
+    await palm.moveBy(const Offset(0, -120));
+    await palm.up();
+    await tester.pump();
+    expect(tester.getTopLeft(first), initialSheet);
+
+    await pen.moveBy(Offset(0, tester.getSize(viewport).height * .35));
+    await pen.up();
+    await tester.pumpAndSettle();
+    expect(find.text('2/3'), findsOneWidget);
+    expect(tester.getTopLeft(thumb).dy, greaterThan(initialThumb.top));
+    expect(controller.notebook.pages.map((page) => page.strokes.length), [
+      1,
+      0,
+      0,
+    ]);
+
+    final scrolledThumb = tester.getTopLeft(thumb).dy;
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(viewport),
+        scrollDelta: const Offset(0, 120),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(thumb).dy, greaterThan(scrolledThumb));
+
+    await tester.tap(find.byTooltip('Modo lectura'));
+    await tester.pumpAndSettle();
+    expect(thumb, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets(
+    'la barra aparece al ampliar y queda libre junto a herramientas flotantes',
+    (tester) async {
+      await mount(tester, count: 1, size: const Size(980, 720));
+      final thumb = find.byKey(const ValueKey('sheet-navigation-thumb'));
+      expect(thumb, findsNothing);
+
+      await tester.tap(find.byTooltip('Acercar'));
+      await tester.pumpAndSettle();
+      expect(thumb, findsOneWidget);
+      await tester.tap(find.byTooltip('Comentarios'));
+      await tester.pumpAndSettle();
+
+      final grip = find.byTooltip('Mover barra de herramientas');
+      final pen = await tester.startGesture(
+        tester.getCenter(grip),
+        kind: PointerDeviceKind.stylus,
+      );
+      await tester.pump(kLongPressTimeout);
+      final thumbBounds = tester.getRect(thumb);
+      await pen.moveTo(thumbBounds.center);
+      await pen.up();
+      await tester.pumpAndSettle();
+
+      final toolbar = find.byType(EditorToolbar);
+      expect(find.byTooltip('Acoplar barra'), findsOneWidget);
+      expect(
+        tester.getRect(toolbar).right,
+        lessThanOrEqualTo(thumbBounds.left),
+      );
+      expect(thumb.hitTestable(), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testWidgets('el contorno de selección aparece solo al seleccionar', (
     tester,
   ) async {

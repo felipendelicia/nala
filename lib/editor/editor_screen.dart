@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -162,6 +163,7 @@ class _EditorScreenState extends State<EditorScreen>
       !commentOpen &&
       !router.isWriting &&
       selectionDrag == null &&
+      _pageNavigationDrag == null &&
       start == null &&
       !widget.controller.saving;
   @override
@@ -251,6 +253,10 @@ class _EditorScreenState extends State<EditorScreen>
   final _floatingToolbarPosition = ValueNotifier(Offset.zero);
   bool _toolbarFloating = false;
   Offset _toolbarGrabOffset = Offset.zero;
+  static const _minimumFloatingToolbarWidth = 44.0 + 48.0 + 8.0 + 48.0;
+
+  bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   ToolbarLayout get toolbarLayout =>
       toolbarPreferences?.layout ?? ToolbarLayout.defaults();
@@ -295,7 +301,9 @@ class _EditorScreenState extends State<EditorScreen>
 
   void _moveToolbar(Offset globalPosition) {
     if (!widget.active) return;
-    final pane = _toolbarPaneKey.currentContext?.findRenderObject();
+    final pane = (_isAndroid ? documentViewportKey : _toolbarPaneKey)
+        .currentContext
+        ?.findRenderObject();
     if (pane is! RenderBox || !pane.hasSize) return;
     _floatingToolbarPosition.value =
         pane.globalToLocal(globalPosition) - _toolbarGrabOffset;
@@ -341,20 +349,27 @@ class _EditorScreenState extends State<EditorScreen>
     ],
   );
 
-  Widget _floatingToolbar({required bool sheetReady}) => Positioned.fill(
+  Widget _floatingToolbar({
+    required bool sheetReady,
+    double trailingInset = 0,
+  }) => Positioned.fill(
     child: LayoutBuilder(
       builder: (context, constraints) {
         const height = 56.0;
         final availableWidth =
             constraints.maxWidth -
-            (showChatGpt && dockChatGpt ? chatPanelWidth : 0);
+            (!_isAndroid && showChatGpt && dockChatGpt ? chatPanelWidth : 0) -
+            trailingInset;
         // Keep the grip, dock button and tools menu in view even
         // when the rest of the toolbar needs to scroll.
-        const minimumWidth = 44.0 + 48.0 + 8.0 + 48.0;
-        if (constraints.maxHeight < height || availableWidth < minimumWidth) {
+        if (constraints.maxHeight < height ||
+            availableWidth < _minimumFloatingToolbarWidth) {
           return const SizedBox.shrink();
         }
-        final width = (availableWidth * .85).clamp(minimumWidth, 640.0);
+        final width = (availableWidth * .85).clamp(
+          _minimumFloatingToolbarWidth,
+          640.0,
+        );
         return ValueListenableBuilder<Offset>(
           valueListenable: _floatingToolbarPosition,
           builder: (context, position, bar) => Stack(
@@ -591,6 +606,7 @@ class _EditorScreenState extends State<EditorScreen>
   void resetShortcut() {
     cancelPageMenuHold();
     cancelSelectionDrag();
+    _clearPageNavigation();
     if (settings.buttonMode == PenButtonMode.hold &&
         buttonPreviousTool != null) {
       tool = buttonPreviousTool!;
@@ -1070,6 +1086,7 @@ class _EditorScreenState extends State<EditorScreen>
         !pageReady(page) ||
         router.isWriting ||
         selectionDrag != null ||
+        _pageNavigationDrag != null ||
         event.buttons != kPrimaryButton) {
       return;
     }
@@ -1897,7 +1914,10 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void zoom(double factor) {
-    if (viewSize != null && !router.isWriting && selectionDrag == null) {
+    if (viewSize != null &&
+        !router.isWriting &&
+        selectionDrag == null &&
+        _pageNavigationDrag == null) {
       setState(
         () => view.zoom(
           factor,
@@ -1907,26 +1927,37 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
+  ({double min, double max}) _verticalViewportBounds(Size viewport) {
+    // Allow room to move the first or last line away from the viewport edge.
+    final margin = viewport.height / 3;
+    return (
+      min: math.min(
+        -margin,
+        viewport.height - layout.height * view.scale - margin,
+      ),
+      max: margin,
+    );
+  }
+
   void navigate(
     double dx,
     double dy,
     double factor,
-    math.Point<double> anchor,
-  ) {
-    if (router.isWriting || selectionDrag != null || commentOpen) return;
+    math.Point<double> anchor, {
+    bool fromPageNavigation = false,
+  }) {
+    if (router.isWriting ||
+        selectionDrag != null ||
+        commentOpen ||
+        (_pageNavigationDrag != null && !fromPageNavigation)) {
+      return;
+    }
     setState(() {
       view.zoom(factor, anchor);
       view.pan(dx, dy);
       if (viewSize != null) {
-        // A small elastic margin lets users position the first/last line comfortably.
-        final margin = viewSize!.height / 3;
-        view.ty = view.ty.clamp(
-          math.min(
-            -margin,
-            viewSize!.height - layout.height * view.scale - margin,
-          ),
-          margin,
-        );
+        final bounds = _verticalViewportBounds(viewSize!);
+        view.ty = view.ty.clamp(bounds.min, bounds.max);
         final index = layout.nearest(
           (viewSize!.height / 2 - view.ty) / view.scale,
         );
@@ -1939,6 +1970,133 @@ class _EditorScreenState extends State<EditorScreen>
       }
       rememberPageFocus();
     });
+  }
+
+  static const _pageNavigationWidth = 36.0;
+  static const _pageNavigationInset = 8.0;
+  static const _minPageNavigationHeight = 44.0;
+  ({int pointer, double startY, double startOffset, double ratio})?
+  _pageNavigationDrag;
+
+  bool _showPageNavigation(Size viewport) =>
+      _isAndroid &&
+      !reading &&
+      viewport.height >
+          _minPageNavigationHeight + 2 * _pageNavigationInset + 1 &&
+      viewport.width >=
+          _pageNavigationWidth +
+              (_toolbarFloating
+                  ? _minimumFloatingToolbarWidth
+                  : _pageNavigationWidth) &&
+      layout.height * view.scale > viewport.height + 1;
+
+  void _startPageNavigation(PointerDownEvent event, double ratio) {
+    if (event.buttons != kPrimaryButton ||
+        _pageNavigationDrag != null ||
+        router.isWriting ||
+        selectionDrag != null ||
+        commentOpen ||
+        !inputActive ||
+        closing ||
+        controller.deletedRemotely) {
+      return;
+    }
+    if (widget.active) {
+      editorFocus.requestFocus();
+    } else {
+      widget.onFocus?.call();
+      startButtonBridge();
+    }
+    router.reset();
+    _pageNavigationDrag = (
+      pointer: event.pointer,
+      startY: event.position.dy,
+      startOffset: view.ty,
+      ratio: ratio,
+    );
+  }
+
+  void _movePageNavigation(PointerEvent event) {
+    final drag = _pageNavigationDrag;
+    if (drag == null || drag.pointer != event.pointer) return;
+    final target =
+        drag.startOffset - (event.position.dy - drag.startY) * drag.ratio;
+    if (target == view.ty) return;
+    navigate(
+      0,
+      target - view.ty,
+      1,
+      const math.Point(0.0, 0.0),
+      fromPageNavigation: true,
+    );
+  }
+
+  void _finishPageNavigation(PointerEvent event) {
+    if (_pageNavigationDrag?.pointer == event.pointer) {
+      _clearPageNavigation();
+    }
+  }
+
+  void _clearPageNavigation() {
+    if (_pageNavigationDrag == null) return;
+    _pageNavigationDrag = null;
+    // Finish any page or tool change that reset the router before applying sync.
+    scheduleMicrotask(() => unawaited(refreshRemote()));
+  }
+
+  Widget _pageNavigationThumb(BuildContext context, Size viewport) {
+    final bounds = _verticalViewportBounds(viewport);
+    final scrollRange = bounds.max - bounds.min;
+    final trackHeight = viewport.height - 2 * _pageNavigationInset;
+    final thumbHeight =
+        (trackHeight * viewport.height / (viewport.height + scrollRange))
+            .clamp(_minPageNavigationHeight, math.min(76.0, trackHeight - 1))
+            .toDouble();
+    final thumbTravel = trackHeight - thumbHeight;
+    final fraction = ((bounds.max - view.ty) / scrollRange).clamp(0.0, 1.0);
+    final colors = Theme.of(context).colorScheme;
+    return Positioned(
+      right: 0,
+      top: _pageNavigationInset + fraction * thumbTravel,
+      width: _pageNavigationWidth,
+      height: thumbHeight,
+      child: Semantics(
+        label: 'Desplazamiento vertical',
+        onScrollUp: () =>
+            navigate(0, viewport.height * .8, 1, const math.Point(0.0, 0.0)),
+        onScrollDown: () =>
+            navigate(0, -viewport.height * .8, 1, const math.Point(0.0, 0.0)),
+        child: Listener(
+          key: const ValueKey('sheet-navigation-thumb'),
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (event) =>
+              _startPageNavigation(event, scrollRange / thumbTravel),
+          onPointerMove: _movePageNavigation,
+          onPointerUp: (event) {
+            _movePageNavigation(event);
+            _finishPageNavigation(event);
+          },
+          onPointerCancel: _finishPageNavigation,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                width: 6,
+                height: thumbHeight,
+                decoration: BoxDecoration(
+                  color: colors.inverseSurface.withValues(alpha: .78),
+                  border: Border.all(
+                    color: colors.onInverseSurface.withValues(alpha: .64),
+                  ),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget buildDocument(BuildContext context, BoxConstraints constraints) {
@@ -2076,12 +2234,15 @@ class _EditorScreenState extends State<EditorScreen>
         ? selectionDrag?.previewFrame ?? SelectionFrame.of(page, selected)
         : null;
     final pageOrigin = layout.rect(pageIndex).topLeft;
+    final showPageNavigation = _showPageNavigation(constraints.biggest);
     return ClipRect(
       key: documentViewportKey,
       child: Stack(
         fit: StackFit.expand,
         children: [
           canvas,
+          if (showPageNavigation)
+            _pageNavigationThumb(context, constraints.biggest),
           if (frame != null)
             SelectionHandles(
               frame: SelectionFrame(
@@ -2121,6 +2282,11 @@ class _EditorScreenState extends State<EditorScreen>
                   ),
                 ),
               ),
+            ),
+          if (_isAndroid && !reading && _toolbarFloating)
+            _floatingToolbar(
+              sheetReady: pageReady(page),
+              trailingInset: showPageNavigation ? _pageNavigationWidth : 0,
             ),
         ],
       ),
@@ -2417,7 +2583,7 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void pointerDown(PointerDownEvent event) {
-    if (selectionDrag != null) return;
+    if (selectionDrag != null || _pageNavigationDrag != null) return;
     final touch = event.kind == PointerDeviceKind.touch;
     final stylus = event.kind == PointerDeviceKind.stylus;
     // A palm arriving during pen contact does not replace the active gesture.
@@ -3473,7 +3639,7 @@ class _EditorScreenState extends State<EditorScreen>
                             ],
                           ),
                         ),
-                        if (!reading && _toolbarFloating)
+                        if (!_isAndroid && !reading && _toolbarFloating)
                           _floatingToolbar(sheetReady: sheetReady),
                         if (openedChatGpt && hasChatGpt)
                           Positioned.fill(
