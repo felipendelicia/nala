@@ -6,11 +6,11 @@ Cuadernos digitales para tomar apuntes a mano, anotar archivos PDF y estudiar en
 
 ## Descargar e instalar
 
-La versión de prueba para Android es la **0.7.17**. Para Linux está disponible la **0.7.15**. [Notas de la versión para Android](https://github.com/felipendelicia/nala/releases/tag/v0.7.17) · [Todas las versiones](https://github.com/felipendelicia/nala/releases)
+La versión de prueba para Android es la **0.7.18**. Para Linux está disponible la **0.7.15**. [Notas de la versión para Android](https://github.com/felipendelicia/nala/releases/tag/v0.7.18) · [Todas las versiones](https://github.com/felipendelicia/nala/releases)
 
 | Plataforma | Descarga | Instalación |
 | --- | --- | --- |
-| Android ARM64 · Tab S10 | [Nala.apk](https://github.com/felipendelicia/nala/releases/download/v0.7.17/Nala.apk) | Abrí el APK y seguí los pasos del instalador de Android. Si el sistema lo pide, habilitá la instalación desde la app con la que abriste el archivo. |
+| Android ARM64 · Tab S10 | [Nala.apk](https://github.com/felipendelicia/nala/releases/download/v0.7.18/Nala.apk) | Abrí el APK y seguí los pasos del instalador de Android. Si el sistema lo pide, habilitá la instalación desde la app con la que abriste el archivo. |
 | Linux x64 | [Nala-Linux-x64.tar.gz](https://github.com/felipendelicia/nala/releases/download/v0.7.15/Nala-Linux-x64.tar.gz) | Descomprimí el paquete y ejecutá `Abrir-Nala.sh`. Dejá el lanzador junto a la carpeta `Nala-Linux/`. |
 
 ### Actualizar desde Nala
@@ -23,7 +23,7 @@ Si ya tenés el actualizador, abrí **Ajustes → Buscar actualizaciones** y toc
 - **Personalizar la barra.** Elegí hasta tres colores rápidos y mantené pulsada el asa para desprender la barra y moverla dentro del editor.
 - **Ganar espacio para escribir.** Activá **Pantalla completa** desde Ajustes o desde el menú del cuaderno para ocultar las barras del sistema. En Linux, usá **F11** para entrar y salir.
 - **Anotar y compartir PDF.** Importá un PDF, escribí sobre él e intercalá hojas de apuntes. La exportación convierte cada hoja en una imagen y mantiene su tamaño y orientación. El PDF original y las anotaciones editables se conservan en Nala.
-- **Preparar material de estudio.** Combiná plantillas, texto, imágenes, fórmulas LaTeX y hojas Markdown. Agregá comentarios, grabá clases con audio vinculado a la tinta y repasá con tarjetas de repetición espaciada.
+- **Preparar material de estudio.** Combiná plantillas, texto, imágenes, fórmulas LaTeX y hojas Markdown. Agregá comentarios y grabá clases con audio vinculado a la tinta.
 - **Usar la biblioteca en dos equipos.** El guardado local funciona sin conexión. Podés configurar la sincronización en **Ajustes → Servidor privado** y crear o restaurar una copia desde **Backup de la biblioteca**.
 
 ## Guías

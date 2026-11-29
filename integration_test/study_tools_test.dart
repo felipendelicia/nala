@@ -53,7 +53,7 @@ Future<void> tapStudy(WidgetTester tester, String tooltip) async {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  testWidgets('texto, formas, plantillas, búsqueda, tarjetas y dos cuadernos', (
+  testWidgets('texto, formas, plantillas, búsqueda y dos cuadernos', (
     tester,
   ) async {
     final root = await Directory.systemTemp.createTemp('nala-study-native-');
@@ -116,7 +116,11 @@ void main() {
     expect(controller.notebook.pages.first.objects, hasLength(2));
     await tapStudy(tester, 'Deshacer');
     expect(controller.notebook.pages.first.objects, hasLength(1));
-    await tapStudy(tester, 'Formas');
+    final shapes = find.byTooltip('Formas');
+    await tester.ensureVisible(shapes);
+    await tester.pumpAndSettle();
+    await tester.tap(shapes);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Rectángulo'));
     await tester.pumpAndSettle();
     final pen = await tester.startGesture(
@@ -151,28 +155,6 @@ void main() {
       tester,
       () => find.byType(NotebookSearchDialog).evaluate().isEmpty,
     );
-    await tapStudy(tester, 'Tarjetas de estudio');
-    await tester.tap(find.text('Nueva tarjeta'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byType(TextFormField).at(0),
-      '¿Qué es un límite?',
-    );
-    await tester.enterText(
-      find.byType(TextFormField).at(1),
-      'El valor al que se aproxima una función.',
-    );
-    await tester.tap(find.text('Guardar tarjeta'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Repasar pendientes'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Mostrar respuesta'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Bien'));
-    await tester.pumpAndSettle();
-    expect(controller.notebook.studyCards.single.repetitions, 1);
-    await captureUi(tester, find.byKey(preview), 'study-cards-v051');
-    await tapStudy(tester, 'Cerrar estudio');
     final image = img.Image(width: 160, height: 100);
     img.fill(image, color: img.ColorRgb8(200, 220, 250));
     final assetId = await services.assets.put(img.encodePng(image));
@@ -218,7 +200,6 @@ void main() {
         .notebook;
     expect(saved.pages.first.objects, hasLength(2));
     expect(saved.pages.first.strokes.single.points, hasLength(5));
-    expect(saved.studyCards.single.repetitions, 1);
     expect(
       (await services.repository.list()).any(
         (e) => e.notebook.id == second.notebook.id,

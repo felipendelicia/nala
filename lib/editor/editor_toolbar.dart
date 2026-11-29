@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../document/notebook.dart';
+import 'shape_tools.dart';
 import 'toolbar_preferences.dart';
 
 class EditorToolbar extends StatelessWidget {
@@ -15,11 +16,12 @@ class EditorToolbar extends StatelessWidget {
     required this.canRedo,
     required this.onUndo,
     required this.onRedo,
+    this.shape,
+    this.onShape,
     this.onOpenMenu,
     this.onMoreTools,
     this.dragHandle,
     this.floating = false,
-    this.moreToolsActive = false,
     this.layout,
     this.onShortcut = const {},
   });
@@ -31,10 +33,11 @@ class EditorToolbar extends StatelessWidget {
   final ValueChanged<double> onWidth;
   final bool canUndo, canRedo;
   final VoidCallback onUndo, onRedo;
+  final ShapeKind? shape;
+  final ValueChanged<ShapeKind?>? onShape;
   final VoidCallback? onOpenMenu, onMoreTools;
   final Widget? dragHandle;
   final bool floating;
-  final bool moreToolsActive;
   final ToolbarLayout? layout;
   final Map<ToolbarAction, VoidCallback?> onShortcut;
   @override
@@ -57,12 +60,10 @@ class EditorToolbar extends StatelessWidget {
     Widget button(
       ToolbarAction action,
       IconData icon,
-      VoidCallback? callback, {
-      bool selected = false,
-    }) => IconButton(
+      VoidCallback? callback,
+    ) => IconButton(
       tooltip: toolbarLabels[action],
       onPressed: callback,
-      isSelected: selected,
       icon: Icon(icon, size: 21),
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
     );
@@ -209,6 +210,40 @@ class EditorToolbar extends StatelessWidget {
       Icons.redo,
       canRedo ? onRedo : null,
     );
+    final selectShape = onShape;
+    if (selectShape != null) {
+      final selected = shape != null;
+      controls[ToolbarAction.shapes] = Semantics(
+        selected: selected,
+        child: PopupMenuButton<String>(
+          tooltip: toolbarLabels[ToolbarAction.shapes],
+          onOpened: onOpenMenu,
+          onCanceled: onOpenMenu,
+          initialValue: shape?.name ?? 'free',
+          onSelected: (value) => selectShape(
+            value == 'free' ? null : ShapeKind.values.byName(value),
+          ),
+          style: IconButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            backgroundColor: selected ? scheme.secondaryContainer : null,
+            foregroundColor: selected ? scheme.onSecondaryContainer : null,
+          ),
+          icon: Icon(
+            selected ? Icons.category : Icons.category_outlined,
+            size: 21,
+          ),
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              value: 'free',
+              child: Text('Trazo libre · mantener para formar'),
+            ),
+            PopupMenuItem(value: 'line', child: Text('Línea')),
+            PopupMenuItem(value: 'rectangle', child: Text('Rectángulo')),
+            PopupMenuItem(value: 'ellipse', child: Text('Elipse')),
+          ],
+        ),
+      );
+    }
     const icons = <ToolbarAction, IconData>{
       ToolbarAction.text: Icons.text_fields,
       ToolbarAction.image: Icons.image_outlined,
@@ -217,7 +252,6 @@ class EditorToolbar extends StatelessWidget {
       ToolbarAction.elements: Icons.collections_bookmark_outlined,
       ToolbarAction.templates: Icons.dashboard_customize_outlined,
       ToolbarAction.search: Icons.search,
-      ToolbarAction.study: Icons.school_outlined,
       ToolbarAction.audio: Icons.mic_none,
     };
     for (final entry in icons.entries) {
@@ -237,13 +271,8 @@ class EditorToolbar extends StatelessWidget {
         : IconButton(
             tooltip: 'Más herramientas',
             onPressed: onMoreTools,
-            isSelected: moreToolsActive,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            icon: Badge(
-              isLabelVisible: moreToolsActive,
-              backgroundColor: scheme.primary,
-              child: const Icon(Icons.apps_outlined),
-            ),
+            icon: const Icon(Icons.apps_outlined),
           );
     return Material(
       color: scheme.surface,

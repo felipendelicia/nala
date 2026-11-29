@@ -27,7 +27,7 @@ class InkPoint {
       final hasX = json.containsKey('x');
       final hasY = json.containsKey('y');
       if (!hasX && hasY) {
-        x = replacement;
+        x = replacement ?? json['D'];
       } else if (hasX && !hasY) {
         y = replacement;
       }

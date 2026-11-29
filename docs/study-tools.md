@@ -1,12 +1,12 @@
 # Herramientas para editar y estudiar en Nala
 
-Abrí un apunte desde la biblioteca. Para editar, activá **Modo editor**. **Modo lectura** permite recorrer las hojas y escuchar audio vinculado. La barra de edición incluye **Insertar texto** y se desplaza cuando falta espacio. En **Más herramientas** están el **Tipo de hoja**, las formas, las imágenes, los favoritos, las plantillas, la búsqueda, el audio, las tarjetas y ChatGPT.
+Abrí un apunte desde la biblioteca. Para editar, activá **Modo editor**. **Modo lectura** permite recorrer las hojas y escuchar audio vinculado. La barra de edición incluye **Formas** e **Insertar texto** y se desplaza cuando falta espacio. En **Más herramientas** están el **Tipo de hoja**, las imágenes, los favoritos, las plantillas, la búsqueda, el audio y ChatGPT.
 
 En **Páginas**, mantené pulsada una miniatura en **Modo editor** para mover la hoja a otra posición o eliminarla. **Deshacer** revierte cualquiera de los dos cambios.
 
 ## 1. Formas
 
-En **Formas**, elegí **Línea**, **Rectángulo** o **Elipse** y arrastrá sobre la hoja. Usan el color y grosor actuales.
+Tocá **Formas** en la barra de edición, elegí **Línea**, **Rectángulo** o **Elipse** y arrastrá sobre la hoja. Usan el color y grosor actuales.
 
 Con **Trazo libre · mantener para formar**, dibujá una forma y mantené la punta quieta unos 0,65 segundos antes de levantarla. Si Nala reconoce una línea, rectángulo o elipse, muestra la forma corregida; los trazos que no reconoce conservan su forma libre.
 
@@ -14,8 +14,8 @@ Con **Trazo libre · mantener para formar**, dibujá una forma y mantené la pun
 
 Elegí **Selección** y arrastrá un rectángulo sobre tinta, texto o imágenes. Después, arrastrá desde dentro de la selección para moverla.
 
-- Mantené la punta quieta sobre la hoja para abrir el menú. Con contenido seleccionado aparecen **Copiar**, **Cortar**, **Duplicar** y **Eliminar**. **Pegar** coloca en la hoja lo que copiaste en Nala y **Pegar imagen** trae una imagen del portapapeles de Android.
-- Al seleccionar contenido, aparecen **Tamaño** y **Girar**. **Tamaño** ofrece reducir al 75% o ampliar al 125% y al 200%. **Girar** gira 90° cada vez.
+- Mantené la punta quieta sobre la hoja para abrir el menú. Con una selección aparecen **Copiar**, **Cortar**, **Duplicar** y **Eliminar**. Para pegar, deseleccioná y mantené la punta donde querés insertar el contenido. **Pegar** usa la imagen del portapapeles de Android o, si no hay una, la selección que copiaste en Nala.
+- Arrastrá una esquina del marco para cambiar el tamaño en proporción. Arrastrá el control redondo para girar la selección. Cada arrastre se puede deshacer.
 - Elegí un color de tinta para cambiar el color de los trazos y cuadros de texto seleccionados.
 
 Con teclado: `Ctrl+C`, `Ctrl+X`, `Ctrl+V` y `Ctrl+D`; `Supr` elimina. **Deshacer** y **Rehacer** también están disponibles, con `Ctrl+Z` y `Ctrl+Mayús+Z`.
@@ -24,7 +24,7 @@ Con teclado: `Ctrl+C`, `Ctrl+X`, `Ctrl+V` y `Ctrl+D`; `Supr` elimina. **Deshacer
 
 En **Insertar texto**, escribí el contenido, elegí **Tamaño** y pulsá **Insertar**. Para corregirlo, seleccioná el cuadro, tocá **Editar texto** y guardá los cambios.
 
-**Insertar imagen** abre el selector de archivos. Acepta PNG y JPEG de hasta 25 MB y aproximadamente 20 millones de píxeles. Las imágenes grandes se ajustan para trabajar en la hoja. Texto e imágenes se insertan en la zona visible y quedan seleccionados: podés moverlos, cambiar su tamaño o girarlos.
+En **Más herramientas → Imagen** podés elegir un archivo PNG o JPEG de hasta 25 MB y aproximadamente 20 millones de píxeles. Las imágenes grandes se ajustan para trabajar en la hoja. El texto y las imágenes recién insertados quedan seleccionados para que puedas moverlos, cambiar su tamaño o girarlos.
 
 ## 4. Lápices favoritos
 
@@ -68,12 +68,6 @@ Cambiar de panel activo, cerrar el panel o salir intenta detener y guardar el au
 
 En Linux se necesitan herramientas de audio de PipeWire o ALSA: `pw-record`/`pw-play` o `arecord`/`aplay`, además de un micrófono disponible.
 
-## 9. Tarjetas y repetición espaciada
-
-Abrí **Tarjetas de estudio → Nueva tarjeta**, completá **Pregunta** y **Respuesta**, y pulsá **Guardar tarjeta**. Si antes seleccionaste cuadros de texto, su contenido se propone como pregunta. Podés editar o eliminar tarjetas desde la lista.
-
-En **Repasar pendientes**, intentá responder antes de pulsar **Mostrar respuesta**. Valorá lo que recordaste con **Otra vez**, **Difícil**, **Bien** o **Fácil**. Nala guarda la próxima revisión según esa valoración; **Otra vez** vuelve a programar la tarjeta para dentro de diez minutos. **Ver tarjetas** regresa a la lista.
-
 ## Conectar ChatGPT
 
 Para vincular una cuenta compatible, abrí **Ajustes → ChatGPT → Continuar con ChatGPT** y autorizá la conexión en el navegador. En Android, tocá **Volver a Nala** al terminar. [Uso del plan de ChatGPT en otras apps](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)
@@ -88,6 +82,6 @@ El símbolo Blossom pertenece a OpenAI. [Guía de marca](https://openai.com/bran
 
 Las herramientas funcionan con guardado local. Para compartir la biblioteca entre dispositivos, consultá la [guía del servidor privado](server-setup.md).
 
-**Opciones del cuaderno → Exportar PDF** conserva fondos, tinta, texto e imágenes. Las grabaciones y tarjetas se consultan dentro de Nala.
+**Opciones del cuaderno → Exportar PDF** conserva fondos, tinta, texto e imágenes. Las grabaciones se consultan dentro de Nala.
 
-Nala 0.5 abre los cuadernos anteriores con sus datos existentes. Para usar objetos, audio de clase y tarjetas entre dispositivos, instalá 0.5 en ambos antes de editar esos apuntes: las versiones anteriores desconocen los campos nuevos y pueden omitirlos al guardar.
+Nala 0.5 abre los cuadernos anteriores con sus datos existentes. Para usar objetos y audio de clase entre dispositivos, instalá 0.5 en ambos antes de editar esos apuntes: las versiones anteriores desconocen los campos nuevos y pueden omitirlos al guardar.

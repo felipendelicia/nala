@@ -28,6 +28,7 @@ enum ToolbarAction {
   study,
   audio,
   deleteSelection,
+  shapes,
 }
 
 const toolbarLabels = <ToolbarAction, String>{
@@ -35,6 +36,7 @@ const toolbarLabels = <ToolbarAction, String>{
   ToolbarAction.highlighter: 'Resaltador',
   ToolbarAction.eraser: 'Borrador',
   ToolbarAction.text: 'Insertar texto',
+  ToolbarAction.shapes: 'Formas',
   ToolbarAction.selection: 'Selección',
   ToolbarAction.color: 'Color de tinta',
   ToolbarAction.width: 'Grosor de tinta',
@@ -46,7 +48,6 @@ const toolbarLabels = <ToolbarAction, String>{
   ToolbarAction.elements: 'Elementos reutilizables',
   ToolbarAction.templates: 'Plantillas',
   ToolbarAction.search: 'Buscar en el apunte',
-  ToolbarAction.study: 'Tarjetas de estudio',
   ToolbarAction.audio: 'Grabación de clase',
 };
 
@@ -62,6 +63,8 @@ const toolbarQuickColorLimit = 3;
 const defaultToolbarQuickColors = [0xff202020, 0xff284cad, 0xffc14747];
 
 class ToolbarLayout {
+  static const _version = 3;
+
   ToolbarLayout({
     required List<ToolbarAction> order,
     required Set<ToolbarAction> visible,
@@ -87,6 +90,7 @@ class ToolbarLayout {
       ToolbarAction.highlighter,
       ToolbarAction.eraser,
       ToolbarAction.text,
+      ToolbarAction.shapes,
       ToolbarAction.selection,
       ToolbarAction.color,
       ToolbarAction.width,
@@ -110,7 +114,7 @@ class ToolbarLayout {
     quickColors: quickColors ?? this.quickColors,
   );
   Map<String, Object> toJson() => {
-    'version': 2,
+    'version': _version,
     'dock': dock.name,
     'order': order.map((v) => v.name).toList(),
     'visible': visible.map((v) => v.name).toList(),
@@ -118,7 +122,7 @@ class ToolbarLayout {
   };
   factory ToolbarLayout.fromJson(Map<String, dynamic> json) {
     final version = json['version'];
-    if (version != 1 && version != 2) {
+    if (version != 1 && version != 2 && version != _version) {
       throw const FormatException('Versión de barra inválida');
     }
     final storedColors = json['quickColors'];
@@ -129,14 +133,18 @@ class ToolbarLayout {
     final visible = (json['visible'] as List)
         .map((v) => ToolbarAction.values.byName(v as String))
         .toSet();
+    final defaultOrder = toolbarLabels.keys.toList();
     if (version == 1 &&
         !visible.contains(ToolbarAction.text) &&
         order.remove(ToolbarAction.text)) {
-      final textPosition = toolbarLabels.keys.toList().indexOf(
-        ToolbarAction.text,
-      );
+      final textPosition = defaultOrder.indexOf(ToolbarAction.text);
       order.insert(textPosition.clamp(0, order.length), ToolbarAction.text);
       visible.add(ToolbarAction.text);
+    }
+    if (version != _version && !order.contains(ToolbarAction.shapes)) {
+      final shapesPosition = defaultOrder.indexOf(ToolbarAction.shapes);
+      order.insert(shapesPosition.clamp(0, order.length), ToolbarAction.shapes);
+      visible.add(ToolbarAction.shapes);
     }
     return ToolbarLayout(
       dock: ToolbarDock.values.byName(json['dock'] as String),

@@ -101,11 +101,13 @@ void main() {
     expect(overlay, findsOneWidget);
     await pen.up();
     await tester.pump();
-    expect(overlay, findsOneWidget);
+    final rotationHandle = find.byKey(const ValueKey('selection-handle-4'));
+    expect(rotationHandle, findsOneWidget);
 
     await tester.tap(find.byTooltip('Lápiz'));
     await tester.pumpAndSettle();
     expect(overlay, findsNothing);
+    expect(rotationHandle, findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

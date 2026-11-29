@@ -2,13 +2,10 @@ import 'package:flutter/material.dart';
 import '../document/notebook.dart';
 import '../ui/app_theme.dart';
 import 'pen_favorites.dart';
-import 'shape_tools.dart';
 
 class AdvancedToolbar extends StatelessWidget {
   const AdvancedToolbar({
     super.key,
-    required this.shape,
-    required this.onShape,
     required this.onImage,
     this.pattern,
     this.onPattern,
@@ -21,18 +18,14 @@ class AdvancedToolbar extends StatelessWidget {
     required this.onTemplates,
     required this.onSearch,
     required this.onAudio,
-    required this.onStudy,
     required this.reading,
     required this.onOpenMenu,
   });
-  final ShapeKind? shape;
-  final ValueChanged<ShapeKind?> onShape;
   final bool reading;
   final PaperPattern? pattern;
   final ValueChanged<PaperPattern>? onPattern;
   final Widget? chatIcon;
   final VoidCallback? onChat;
-  final VoidCallback onStudy;
   final VoidCallback? onImage, onSaveFavorite, onTemplates, onSearch, onAudio;
   final VoidCallback onOpenMenu;
   final List<PenFavorite> favorites;
@@ -108,30 +101,18 @@ class AdvancedToolbar extends StatelessWidget {
     required ValueChanged<T> onSelected,
     required PopupMenuItemBuilder<T> itemBuilder,
     T? initialValue,
-    bool selected = false,
   }) => SizedBox(
     width: 96,
-    child: Semantics(
-      selected: selected,
-      child: PopupMenuButton<T>(
-        onOpened: onOpenMenu,
-        onCanceled: onOpenMenu,
-        tooltip: tooltip,
-        onSelected: onSelected,
-        itemBuilder: itemBuilder,
-        initialValue: initialValue,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: selected
-                ? Theme.of(context).colorScheme.secondaryContainer
-                : null,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: _content(context, label: label, icon: icon),
-          ),
-        ),
+    child: PopupMenuButton<T>(
+      onOpened: onOpenMenu,
+      onCanceled: onOpenMenu,
+      tooltip: tooltip,
+      onSelected: onSelected,
+      itemBuilder: itemBuilder,
+      initialValue: initialValue,
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: _content(context, label: label, icon: icon),
       ),
     ),
   );
@@ -144,30 +125,6 @@ class AdvancedToolbar extends StatelessWidget {
       runSpacing: 12,
       children: [
         if (!reading) ...[
-          _menu<String>(
-            context,
-            label: 'Formas',
-            tooltip: 'Formas',
-            icon: Icon(
-              shape == null ? Icons.category_outlined : Icons.category,
-            ),
-            selected: shape != null,
-            onSelected: (value) => onShape(
-              value == 'free' ? null : ShapeKind.values.byName(value),
-            ),
-            itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: 'free',
-                child: Text('Trazo libre · mantener para formar'),
-              ),
-              const PopupMenuItem(value: 'line', child: Text('Línea')),
-              const PopupMenuItem(
-                value: 'rectangle',
-                child: Text('Rectángulo'),
-              ),
-              const PopupMenuItem(value: 'ellipse', child: Text('Elipse')),
-            ],
-          ),
           _action(
             context,
             label: 'Imagen',
@@ -256,13 +213,6 @@ class AdvancedToolbar extends StatelessWidget {
           tooltip: 'Audio de clase',
           icon: const Icon(Icons.mic_none),
           onPressed: onAudio,
-        ),
-        _action(
-          context,
-          label: 'Tarjetas',
-          tooltip: 'Tarjetas de estudio',
-          icon: const Icon(Icons.school_outlined),
-          onPressed: onStudy,
         ),
         if (onChat != null)
           _action(

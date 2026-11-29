@@ -8,12 +8,8 @@ import 'package:apuntes/editor/paper_canvas.dart';
 import '../support/fixtures.dart';
 import '../support/memory_repository.dart';
 
-Future<void> tapStudyTool(WidgetTester tester, String tooltip) async {
+Future<void> tapToolbar(WidgetTester tester, String tooltip) async {
   final target = find.byTooltip(tooltip);
-  if (target.evaluate().isEmpty) {
-    await tester.tap(find.byTooltip('Más herramientas'));
-    await tester.pumpAndSettle();
-  }
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
   await tester.tap(target);
@@ -58,11 +54,7 @@ void main() {
     tester,
   ) async {
     await open(tester);
-    final text = find.byTooltip('Insertar texto');
-    await tester.ensureVisible(text);
-    await tester.pumpAndSettle();
-    await tester.tap(text);
-    await tester.pumpAndSettle();
+    await tapToolbar(tester, 'Insertar texto');
     await tester.enterText(
       find.bySemanticsLabel('Texto'),
       'Límite y continuidad',
@@ -101,7 +93,7 @@ void main() {
   });
   testWidgets('explicit rectangle saves closed vector ink', (tester) async {
     await open(tester);
-    await tapStudyTool(tester, 'Formas');
+    await tapToolbar(tester, 'Formas');
     await tester.tap(find.text('Rectángulo'));
     await tester.pumpAndSettle();
     final box = tester.renderObject<RenderBox>(find.byType(PaperCanvas));
@@ -133,7 +125,7 @@ void main() {
     'text fits a small imported template without negative dimensions',
     (tester) async {
       await open(tester, paperSize: 32);
-      await tapStudyTool(tester, 'Insertar texto');
+      await tapToolbar(tester, 'Insertar texto');
       await tester.enterText(find.bySemanticsLabel('Texto'), 'x');
       await tester.pump();
       await tester.tap(find.text('Insertar'));

@@ -50,11 +50,34 @@ void main() {
       'pressure': .25,
     });
   });
+  test('el codec recupera la coordenada x guardada como D', () {
+    final revision = Revision(
+      id: 'revision-de-tinta',
+      deviceId: 'tablet',
+      parentId: null,
+      createdAt: DateTime.utc(2026),
+      notebook: fixtureNotebook(),
+    );
+    final payload = jsonDecode(NotebookCodec.encodeRevision(revision));
+    final points = payload['notebook']['pages'][0]['strokes'][0]['points'];
+    points[0] = {'D': 10.25, 'y': 20.5, 'pressure': .25};
+
+    final repaired = NotebookCodec.decodeRevision(jsonEncode(payload));
+    final encoded = jsonDecode(NotebookCodec.encodeRevision(repaired));
+    expect(encoded['notebook']['pages'][0]['strokes'][0]['points'][0], {
+      'x': 10.25,
+      'y': 20.5,
+      'pressure': .25,
+    });
+  });
   test('la variante antigua no admite puntos inválidos ni claves extra', () {
     final invalid = <Map<String, Object?>>[
       {'-': 10, 'pressure': .25},
       {'-': 10, 'other': 20, 'pressure': .25},
       {'x': 10, 'q': 20, 'pressure': .25},
+      {'x': 10, 'D': 20, 'pressure': .25},
+      {'D': '10', 'y': 20, 'pressure': .25},
+      {'D': 10, 'y': 20, 'pressure': .25, 'extra': true},
       {'x': 10, '\u008a': '20', 'pressure': .25},
       {'x': 10, '\u008a': 20, 'pressure': .25, 'extra': true},
       {'x': null, '-': 20, 'pressure': .25},

@@ -4,16 +4,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:apuntes/editor/toolbar_preferences.dart';
 
 void main() {
-  test('text is visible before colors in the default toolbar', () {
+  test('text and shapes are visible before colors in the default toolbar', () {
     final layout = ToolbarLayout.defaults();
     expect(layout.visible, contains(ToolbarAction.text));
+    expect(layout.visible.map((action) => action.name), contains('shapes'));
     expect(
       layout.order.indexOf(ToolbarAction.text),
       lessThan(layout.order.indexOf(ToolbarAction.color)),
     );
+    expect(
+      layout.order.map((action) => action.name).toList().indexOf('shapes'),
+      lessThan(layout.order.indexOf(ToolbarAction.color)),
+    );
   });
 
-  test('version 1 adds text without reordering supported shortcuts', () {
+  test('version 1 adds text and shapes while preserving other shortcuts', () {
     final saved = <String, Object>{
       'version': 1,
       'dock': 'right',
@@ -48,16 +53,18 @@ void main() {
 
     expect(migrated.dock, ToolbarDock.right);
     expect(migrated.quickColors, [0xff24584b, 0xffe9ba3b]);
-    expect(migrated.visible, {
-      ToolbarAction.latex,
-      ToolbarAction.color,
-      ToolbarAction.text,
+    expect(migrated.visible.map((action) => action.name).toSet(), {
+      'latex',
+      'color',
+      'text',
+      'shapes',
     });
     expect(migrated.order.map((action) => action.name), [
       'latex',
       'pen',
       'highlighter',
       'text',
+      'shapes',
       'eraser',
       'selection',
       'color',
@@ -69,16 +76,44 @@ void main() {
       'elements',
       'templates',
       'search',
-      'study',
       'audio',
     ]);
-    expect(migrated.toJson()['version'], 2);
+    expect(migrated.toJson()['version'], 3);
 
     saved['visible'] = ['text', 'latex'];
     final alreadyVisible = ToolbarLayout.fromJson(saved);
     expect(
       alreadyVisible.order.indexOf(ToolbarAction.text),
       greaterThan(alreadyVisible.order.indexOf(ToolbarAction.redo)),
+    );
+  });
+
+  test('version 2 adds shapes and retires the study shortcut', () {
+    final order =
+        ('latex pen highlighter eraser text selection color width '
+                'undo redo image link elements templates search study audio')
+            .split(' ');
+    final saved = <String, Object>{
+      'version': 2,
+      'dock': 'left',
+      'order': order,
+      'visible': ['latex', 'study'],
+      'quickColors': <int>[],
+    };
+
+    final migrated = ToolbarLayout.fromJson(saved);
+    final migratedOrder = migrated.order.map((action) => action.name).toList();
+
+    expect(migrated.dock, ToolbarDock.left);
+    expect(migrated.quickColors, isEmpty);
+    expect(migrated.visible.map((action) => action.name).toSet(), {
+      'latex',
+      'shapes',
+    });
+    expect(migratedOrder.indexOf('shapes'), 4);
+    expect(
+      migratedOrder.where((name) => name != 'shapes'),
+      order.where((name) => name != 'study'),
     );
   });
 

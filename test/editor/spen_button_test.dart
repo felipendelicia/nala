@@ -341,9 +341,7 @@ void main() {
         await tester.pumpAndSettle();
       }
       final advancedPopup =
-          menu == 'Tipo de hoja' ||
-          menu == 'Formas' ||
-          menu == 'Lápices favoritos';
+          menu == 'Tipo de hoja' || menu == 'Lápices favoritos';
       if (advancedPopup) {
         await tester.tap(find.byTooltip('Más herramientas'));
         await tester.pumpAndSettle();

@@ -11,10 +11,18 @@ class SystemImageClipboard {
   static bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  static Future<Uint8List?> read() =>
-      _channel.invokeMethod<Uint8List>('readImage');
+  static Future<Uint8List?> read({int? internalCopyTime}) =>
+      _channel.invokeMethod<Uint8List>(
+        'readImage',
+        internalCopyTime == null
+            ? null
+            : {'internalCopyTime': internalCopyTime},
+      );
 
-  static Future<void> write(Future<Uint8List> source) async {
+  static Future<void> write(
+    Future<Uint8List> source, {
+    required int internalCopyTime,
+  }) async {
     final request = ++_latestWrite;
     final bytes = await source;
     // Images imported by the editor are already PNG. Older or imported
@@ -23,7 +31,10 @@ class SystemImageClipboard {
         ? bytes
         : (await compute(preparePageImage, bytes)).bytes;
     if (request == _latestWrite) {
-      await _channel.invokeMethod<void>('writeImage', png);
+      await _channel.invokeMethod<void>('writeImage', {
+        'bytes': png,
+        'internalCopyTime': internalCopyTime,
+      });
     }
   }
 }

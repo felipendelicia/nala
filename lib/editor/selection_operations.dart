@@ -5,6 +5,68 @@ import '../document/page_object.dart';
 import '../document/notebook_recording.dart';
 import 'stroke_geometry.dart';
 
+/// The selection outline in page coordinates, with object-local corner order.
+class SelectionFrame {
+  const SelectionFrame({
+    required this.center,
+    required this.size,
+    this.rotation = 0,
+  });
+
+  final Offset center;
+  final Size size;
+  final double rotation;
+
+  Offset get _halfHeight =>
+      Offset(-math.sin(rotation), math.cos(rotation)) * (size.height / 2);
+
+  List<Offset> get corners {
+    final right =
+        Offset(math.cos(rotation), math.sin(rotation)) * (size.width / 2);
+    final down = _halfHeight;
+    return [
+      center - right - down,
+      center + right - down,
+      center + right + down,
+      center - right + down,
+    ];
+  }
+
+  Offset get topCenter => center - _halfHeight;
+
+  SelectionFrame scaledFrom(Offset anchor, double factor) => SelectionFrame(
+    center: anchor + (center - anchor) * factor,
+    size: size * factor,
+    rotation: rotation,
+  );
+
+  SelectionFrame rotatedBy(double radians) =>
+      SelectionFrame(center: center, size: size, rotation: rotation + radians);
+
+  static SelectionFrame? of(NotebookPage page, Set<String> ids) {
+    ids = SelectionOperations.editableIds(page, ids);
+    if (ids.length == 1 && !page.strokes.any((s) => ids.contains(s.id))) {
+      final object = page.objects
+          .where((o) => !o.locked && ids.contains(o.id))
+          .singleOrNull;
+      if (object != null) {
+        return SelectionFrame(
+          center: _objectCenter(object),
+          size: Size(object.width, object.height),
+          rotation: object.rotation,
+        );
+      }
+    }
+    final bounds = SelectionOperations.bounds(page, ids);
+    return bounds == null
+        ? null
+        : SelectionFrame(center: bounds.center, size: bounds.size);
+  }
+}
+
+Offset _objectCenter(PageObject object) =>
+    Offset(object.x + object.width / 2, object.y + object.height / 2);
+
 class SelectionOperations {
   static Set<String> editableIds(NotebookPage page, Set<String> ids) => {
     for (final stroke in page.strokes)
@@ -13,10 +75,9 @@ class SelectionOperations {
       if (!object.locked && ids.contains(object.id)) object.id,
   };
   static Rect objectBounds(PageObject o) {
-    final center = Offset(o.x + o.width / 2, o.y + o.height / 2);
     final c = math.cos(o.rotation).abs(), s = math.sin(o.rotation).abs();
     return Rect.fromCenter(
-      center: center,
+      center: _objectCenter(o),
       width: o.width * c + o.height * s,
       height: o.width * s + o.height * c,
     );
@@ -103,14 +164,19 @@ class SelectionOperations {
             )
             .toList(),
       );
-  static NotebookPage scale(NotebookPage page, Set<String> ids, double factor) {
+  static NotebookPage scale(
+    NotebookPage page,
+    Set<String> ids,
+    double factor, {
+    Offset? pivot,
+  }) {
     if (!factor.isFinite || factor <= 0 || factor > 8) {
       throw ArgumentError.value(factor);
     }
     ids = editableIds(page, ids);
     final r = bounds(page, ids);
     if (r == null) return page;
-    final origin = r.topLeft;
+    final origin = pivot ?? r.topLeft;
     return page.copyWith(
       strokes: page.strokes
           .map(
@@ -148,19 +214,19 @@ class SelectionOperations {
   static NotebookPage rotate(
     NotebookPage page,
     Set<String> ids,
-    double radians,
-  ) {
+    double radians, {
+    Offset? pivot,
+  }) {
     if (!radians.isFinite) throw ArgumentError.value(radians);
     ids = editableIds(page, ids);
     final r = bounds(page, ids);
     if (r == null) return page;
+    final origin = pivot ?? r.center;
+    final cosine = math.cos(radians), sine = math.sin(radians);
     Offset rotatePoint(Offset p) {
-      final d = p - r.center;
-      return r.center +
-          Offset(
-            d.dx * math.cos(radians) - d.dy * math.sin(radians),
-            d.dx * math.sin(radians) + d.dy * math.cos(radians),
-          );
+      final d = p - origin;
+      return origin +
+          Offset(d.dx * cosine - d.dy * sine, d.dx * sine + d.dy * cosine);
     }
 
     return page.copyWith(
@@ -178,9 +244,7 @@ class SelectionOperations {
           .toList(),
       objects: page.objects.map((o) {
         if (!ids.contains(o.id)) return o;
-        final center = rotatePoint(
-          Offset(o.x + o.width / 2, o.y + o.height / 2),
-        );
+        final center = rotatePoint(_objectCenter(o));
         return o.copyWith(
           x: center.dx - o.width / 2,
           y: center.dy - o.height / 2,
@@ -199,6 +263,8 @@ class SelectionClipboard {
   List<PageObject> _objects = [];
   List<NotebookRecording> recordings = [];
   Rect? _bounds;
+  int? _capturedAt;
+  int? get capturedAt => _capturedAt;
   bool get isEmpty => _strokes.isEmpty && _objects.isEmpty;
   String get text => _objects
       .where((o) => o.kind == PageObjectKind.text)
@@ -213,6 +279,7 @@ class SelectionClipboard {
     if (forCut) ids = SelectionOperations.editableIds(page, ids);
     _strokes = page.strokes.where((s) => ids.contains(s.id)).toList();
     _objects = page.objects.where((o) => ids.contains(o.id)).toList();
+    _capturedAt = isEmpty ? null : DateTime.now().millisecondsSinceEpoch;
     _bounds = SelectionOperations.bounds(page, ids);
     final references = _strokes
         .map((s) => s.audioRecordingId)

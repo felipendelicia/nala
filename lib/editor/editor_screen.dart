@@ -25,6 +25,7 @@ import '../media/image_clipboard.dart';
 import '../media/latex_editor.dart';
 import 'shape_tools.dart';
 import 'selection_operations.dart';
+import 'selection_handles.dart';
 import 'pen_favorites.dart';
 import 'text_object_dialog.dart';
 import '../media/image_import.dart';
@@ -34,7 +35,6 @@ import '../search/notebook_search_dialog.dart';
 import '../search/search_service.dart';
 import '../audio/notebook_audio_session.dart';
 import '../audio/recording_panel.dart';
-import '../study/study_panel.dart';
 import '../document/page_comment.dart';
 import '../document/asset_store.dart';
 import '../audio/audio_service.dart';
@@ -126,15 +126,7 @@ class EditorScreen extends StatefulWidget {
   State<EditorScreen> createState() => _EditorScreenState();
 }
 
-enum _SheetMenuAction {
-  pasteImage,
-  pasteSelection,
-  copy,
-  cut,
-  duplicate,
-  delete,
-  insertImage,
-}
+enum _SheetMenuAction { paste, copy, cut, duplicate, delete }
 
 class _EditorScreenState extends State<EditorScreen>
     with WidgetsBindingObserver {
@@ -169,6 +161,7 @@ class _EditorScreenState extends State<EditorScreen>
       !choosingShare &&
       !commentOpen &&
       !router.isWriting &&
+      selectionDrag == null &&
       start == null &&
       !widget.controller.saving;
   @override
@@ -597,6 +590,7 @@ class _EditorScreenState extends State<EditorScreen>
 
   void resetShortcut() {
     cancelPageMenuHold();
+    cancelSelectionDrag();
     if (settings.buttonMode == PenButtonMode.hold &&
         buttonPreviousTool != null) {
       tool = buttonPreviousTool!;
@@ -627,6 +621,7 @@ class _EditorScreenState extends State<EditorScreen>
     }
     if (next == null || next == tool) return;
     cancelPageMenuHold();
+    cancelSelectionDrag();
     final keepSelection =
         tool == EditorTool.selection || next == EditorTool.selection;
     router.changeInkTool(() {
@@ -642,6 +637,8 @@ class _EditorScreenState extends State<EditorScreen>
   Set<String> selected = {};
   Offset? start, latest;
   bool movingSelection = false;
+  final documentViewportKey = GlobalKey();
+  _SelectionDrag? selectionDrag;
   late final router = InputRouter(
     onBegin: begin,
     onToolBegin: (event) => begin(event, toolChange: true),
@@ -934,13 +931,13 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
-  void chooseTool(EditorTool selectedTool) {
+  void chooseTool(EditorTool selectedTool, {ShapeKind? shape}) {
     if (reading) return;
     router.reset();
     setState(() {
       buttonPreviousTool = null;
       tool = selectedTool;
-      shape = null;
+      this.shape = shape;
       selected = {};
     });
   }
@@ -983,15 +980,19 @@ class _EditorScreenState extends State<EditorScreen>
     setState(() {});
     if (!cut && publishImage && canPasteImage && selected.length == 1) {
       final image = selectedObject;
-      if (image?.kind == PageObjectKind.image) {
-        unawaited(copyImage(image!.assetId!));
+      final capturedAt = clipboard.capturedAt;
+      if (image?.kind == PageObjectKind.image && capturedAt != null) {
+        unawaited(copyImage(image!.assetId!, capturedAt));
       }
     }
   }
 
-  Future<void> copyImage(String assetId) async {
+  Future<void> copyImage(String assetId, int capturedAt) async {
     try {
-      await SystemImageClipboard.write(assets!.read(assetId));
+      await SystemImageClipboard.write(
+        assets!.read(assetId),
+        internalCopyTime: capturedAt,
+      );
     } catch (_) {
       message('No se pudo copiar la imagen al portapapeles de Android.');
     }
@@ -1008,22 +1009,25 @@ class _EditorScreenState extends State<EditorScreen>
     );
   }
 
-  void pasteSelection({Offset? at}) {
-    if (reading || clipboard.isEmpty || !pageReady(page)) return;
-    router.reset();
-    final pageId = page.id;
+  void pasteSelection({Offset? at, String? pageId}) {
+    if (reading || clipboard.isEmpty || controller.deletedRemotely) return;
+    final target = pageId == null
+        ? page
+        : controller.notebook.pages.where((p) => p.id == pageId).firstOrNull;
+    if (target == null || !pageReady(target)) return;
+    if (target.id == page.id) router.reset();
     final previous = {
-      ...page.strokes.map((s) => s.id),
-      ...page.objects.map((o) => o.id),
+      ...target.strokes.map((s) => s.id),
+      ...target.objects.map((o) => o.id),
     };
     final pasted = clipboard.paste(
-      page,
+      target,
       at ?? insertionPoint,
       newId: const Uuid().v4,
     );
     widget.controller.apply(
       (book) => book.copyWith(
-        pages: book.pages.map((p) => p.id == pageId ? pasted : p).toList(),
+        pages: book.pages.map((p) => p.id == target.id ? pasted : p).toList(),
         recordings: [
           ...book.recordings,
           ...clipboard.recordings.where(
@@ -1032,6 +1036,7 @@ class _EditorScreenState extends State<EditorScreen>
         ],
       ),
     );
+    if (page.id != target.id) return;
     setState(() {
       tool = EditorTool.selection;
       shape = null;
@@ -1049,14 +1054,71 @@ class _EditorScreenState extends State<EditorScreen>
     pasteSelection(at: bounds.topLeft + const Offset(16, 16));
   }
 
-  void transformSelection({double? scale, bool rotate = false}) {
-    if (reading || selected.isEmpty) return;
+  Offset selectionPointer(Offset global) {
+    final viewport =
+        documentViewportKey.currentContext!.findRenderObject()! as RenderBox;
+    final local = viewport.globalToLocal(global);
+    final point = view.pagePoint(math.Point(local.dx, local.dy));
+    return Offset(point.x, point.y) - layout.rect(pageIndex).topLeft;
+  }
+
+  void beginSelectionDrag(int handle, PointerDownEvent event) {
+    if (reading ||
+        commentOpen ||
+        closing ||
+        controller.deletedRemotely ||
+        !pageReady(page) ||
+        router.isWriting ||
+        selectionDrag != null ||
+        event.buttons != kPrimaryButton) {
+      return;
+    }
+    final ids = SelectionOperations.editableIds(page, selected);
+    final frame = SelectionFrame.of(page, ids);
+    if (frame == null) return;
+    if (widget.active) {
+      editorFocus.requestFocus();
+    } else {
+      widget.onFocus?.call();
+      startButtonBridge();
+    }
     router.reset();
-    editPage(
-      (p) => rotate
-          ? SelectionOperations.rotate(p, selected, math.pi / 2)
-          : SelectionOperations.scale(p, selected, scale!),
-    );
+    setState(() {
+      selectionDrag = _SelectionDrag(
+        pageId: page.id,
+        ids: ids,
+        frame: frame,
+        pointer: event.pointer,
+        handle: handle,
+        at: selectionPointer(event.position),
+      );
+    });
+  }
+
+  void updateSelectionDrag(PointerMoveEvent event) {
+    final drag = selectionDrag;
+    if (drag == null || drag.pointer != event.pointer) return;
+    setState(() => drag.update(selectionPointer(event.position)));
+  }
+
+  void endSelectionDrag(PointerUpEvent event) {
+    final drag = selectionDrag;
+    if (drag == null || drag.pointer != event.pointer) return;
+    drag.update(selectionPointer(event.position));
+    setState(() => selectionDrag = null);
+    if (drag.changed &&
+        !reading &&
+        page.id == drag.pageId &&
+        !controller.deletedRemotely) {
+      editPage(drag.apply);
+    }
+    unawaited(refreshRemote());
+  }
+
+  void cancelSelectionDrag() {
+    if (selectionDrag == null) return;
+    selectionDrag = null;
+    if (mounted && !disposing) setState(() {});
   }
 
   Future<void> insertText({PageObject? existing}) async {
@@ -1387,11 +1449,11 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
-  Future<void> insertImage({Offset? at}) async {
+  Future<void> insertImage() async {
     if (reading || assets == null) return;
     router.reset();
     final id = page.id;
-    final point = at ?? insertionPoint;
+    final point = insertionPoint;
     try {
       final imported = await importPageImage(assets!);
       if (imported != null) await placeImage(id, point, imported);
@@ -1404,17 +1466,26 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
-  Future<void> pasteImage({Offset? at}) async {
-    if (!canPasteImage || reading || pastingImage || !pageReady(page)) return;
+  Future<void> pasteFromClipboard(Offset point) async {
+    if (reading || pastingImage || !pageReady(page)) return;
+    if (!canPasteImage) {
+      pasteSelection(at: point);
+      return;
+    }
     router.reset();
     final id = page.id;
-    final point = at ?? insertionPoint;
     pastingImage = true;
     try {
-      final bytes = await SystemImageClipboard.read();
+      final bytes = await SystemImageClipboard.read(
+        internalCopyTime: clipboard.capturedAt,
+      );
       if (!mounted || disposing || closing) return;
       if (bytes == null) {
-        message('No hay una imagen en el portapapeles.');
+        if (!clipboard.isEmpty) {
+          pasteSelection(at: point, pageId: id);
+        } else {
+          message('No hay una imagen en el portapapeles.');
+        }
         return;
       }
       final image = await storePageImage(assets!, bytes);
@@ -1656,28 +1727,6 @@ class _EditorScreenState extends State<EditorScreen>
     if (hit != null && mounted) changePage(hit.pageIndex);
   }
 
-  Future<void> openStudy() async {
-    router.reset();
-    final text = page.objects
-        .where((o) => selected.contains(o.id) && o.kind == PageObjectKind.text)
-        .map((o) => o.text)
-        .join('\n');
-    await showDialog<void>(
-      context: context,
-      builder: (context) => Dialog(
-        child: SizedBox(
-          width: 520,
-          height: MediaQuery.sizeOf(context).height * .75,
-          child: StudyPanel(
-            controller: widget.controller,
-            initialFront: text.isEmpty ? null : text,
-            onClose: () => Navigator.pop(context),
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<bool> suspendNotebookAudio() async {
     try {
       await notebookAudio?.suspend();
@@ -1848,7 +1897,7 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void zoom(double factor) {
-    if (viewSize != null && !router.isWriting) {
+    if (viewSize != null && !router.isWriting && selectionDrag == null) {
       setState(
         () => view.zoom(
           factor,
@@ -1864,7 +1913,7 @@ class _EditorScreenState extends State<EditorScreen>
     double factor,
     math.Point<double> anchor,
   ) {
-    if (router.isWriting || commentOpen) return;
+    if (router.isWriting || selectionDrag != null || commentOpen) return;
     setState(() {
       view.zoom(factor, anchor);
       view.pan(dx, dy);
@@ -2022,81 +2071,61 @@ class _EditorScreenState extends State<EditorScreen>
         ),
       ),
     );
+    final frame =
+        !reading && start == null && selected.isNotEmpty && pageReady(page)
+        ? selectionDrag?.previewFrame ?? SelectionFrame.of(page, selected)
+        : null;
+    final pageOrigin = layout.rect(pageIndex).topLeft;
     return ClipRect(
+      key: documentViewportKey,
       child: Stack(
         fit: StackFit.expand,
         children: [
           canvas,
-          if (!reading &&
-              start == null &&
-              selected.isNotEmpty &&
-              pageReady(page) &&
-              SelectionOperations.editableIds(page, selected).isNotEmpty)
+          if (frame != null)
+            SelectionHandles(
+              frame: SelectionFrame(
+                center:
+                    Offset(view.tx, view.ty) +
+                    (frame.center + pageOrigin) * view.scale,
+                size: frame.size * view.scale,
+                rotation: frame.rotation,
+              ),
+              onDown: beginSelectionDrag,
+              onMove: updateSelectionDrag,
+              onUp: endSelectionDrag,
+              onCancel: (event) {
+                if (selectionDrag?.pointer != event.pointer) return;
+                cancelSelectionDrag();
+                unawaited(refreshRemote());
+              },
+            ),
+          if (frame != null &&
+              selectionDrag == null &&
+              selected.length == 1 &&
+              selectedObject?.kind == PageObjectKind.text)
             Positioned(
               left: 12,
               right: 12,
               bottom: 12,
               child: Align(
                 alignment: Alignment.bottomCenter,
-                child: selectionActions(),
+                child: Material(
+                  color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                  elevation: 3,
+                  borderRadius: BorderRadius.circular(12),
+                  child: TextButton.icon(
+                    onPressed: editSelectedText,
+                    icon: const Icon(Icons.edit_note),
+                    label: const Text('Editar texto'),
+                  ),
+                ),
               ),
             ),
         ],
       ),
     );
   }
-
-  Widget selectionActions() => Listener(
-    // Keep the canvas pointer router from treating a toolbar tap as ink.
-    behavior: HitTestBehavior.opaque,
-    child: Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHigh,
-      elevation: 3,
-      borderRadius: BorderRadius.circular(12),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          PopupMenuButton<double>(
-            tooltip: 'Tamaño de selección',
-            onOpened: router.reset,
-            onSelected: (scale) => transformSelection(scale: scale),
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: .75, child: Text('Reducir al 75%')),
-              PopupMenuItem(value: 1.25, child: Text('Ampliar al 125%')),
-              PopupMenuItem(value: 2.0, child: Text('Ampliar al 200%')),
-            ],
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
-              child: SizedBox(
-                height: 48,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.open_in_full, size: 18),
-                    SizedBox(width: 8),
-                    Text('Tamaño'),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          TextButton.icon(
-            onPressed: () => transformSelection(rotate: true),
-            icon: const Icon(Icons.rotate_right),
-            label: const Text('Girar'),
-          ),
-          if (selected.length == 1 &&
-              selectedObject?.kind == PageObjectKind.text)
-            TextButton.icon(
-              onPressed: editSelectedText,
-              icon: const Icon(Icons.edit_note),
-              label: const Text('Editar texto'),
-            ),
-        ],
-      ),
-    ),
-  );
 
   double trackpadScale = 1;
 
@@ -2123,6 +2152,14 @@ class _EditorScreenState extends State<EditorScreen>
     if (ready && active && movingSelection && start != null && latest != null) {
       final delta = latest! - start!;
       display = SelectionOperations.translate(display, selected, delta);
+    }
+    final drag = selectionDrag;
+    if (ready &&
+        active &&
+        drag != null &&
+        drag.pageId == source.id &&
+        drag.changed) {
+      display = drag.apply(display);
     }
     return Positioned(
       key: ValueKey('sheet-${source.id}'),
@@ -2183,7 +2220,7 @@ class _EditorScreenState extends State<EditorScreen>
                     CustomPaint(
                       painter: CommentPinsPainter(source.comments, view.scale),
                     ),
-                  if (ready && active && (selected.isNotEmpty || lasso != null))
+                  if (ready && active && (movingSelection || lasso != null))
                     CustomPaint(
                       painter: _SelectionPainter(
                         display,
@@ -2331,16 +2368,6 @@ class _EditorScreenState extends State<EditorScreen>
         selected.isNotEmpty &&
         SelectionOperations.editableIds(page, selected).isNotEmpty;
     final items = <PopupMenuEntry<_SheetMenuAction>>[
-      if (canPasteImage)
-        const PopupMenuItem(
-          value: _SheetMenuAction.pasteImage,
-          child: Text('Pegar imagen'),
-        ),
-      if (!clipboard.isEmpty)
-        const PopupMenuItem(
-          value: _SheetMenuAction.pasteSelection,
-          child: Text('Pegar'),
-        ),
       if (hasSelection) ...[
         const PopupMenuItem(
           value: _SheetMenuAction.copy,
@@ -2355,11 +2382,10 @@ class _EditorScreenState extends State<EditorScreen>
           value: _SheetMenuAction.delete,
           child: Text('Eliminar'),
         ),
-      ],
-      if (assets != null)
+      ] else if (canPasteImage || !clipboard.isEmpty)
         const PopupMenuItem(
-          value: _SheetMenuAction.insertImage,
-          child: Text('Insertar imagen'),
+          value: _SheetMenuAction.paste,
+          child: Text('Pegar'),
         ),
     ];
     if (items.isEmpty) return;
@@ -2375,10 +2401,8 @@ class _EditorScreenState extends State<EditorScreen>
     );
     if (!acceptShortcut || page.id != pageId || !pageReady(page)) return;
     switch (action) {
-      case _SheetMenuAction.pasteImage:
-        await pasteImage(at: point);
-      case _SheetMenuAction.pasteSelection:
-        pasteSelection(at: point);
+      case _SheetMenuAction.paste:
+        await pasteFromClipboard(point);
       case _SheetMenuAction.copy:
         copySelection();
       case _SheetMenuAction.cut:
@@ -2387,14 +2411,13 @@ class _EditorScreenState extends State<EditorScreen>
         duplicateSelection();
       case _SheetMenuAction.delete:
         deleteSelection();
-      case _SheetMenuAction.insertImage:
-        await insertImage(at: point);
       case null:
         break;
     }
   }
 
   void pointerDown(PointerDownEvent event) {
+    if (selectionDrag != null) return;
     final touch = event.kind == PointerDeviceKind.touch;
     final stylus = event.kind == PointerDeviceKind.stylus;
     // A palm arriving during pen contact does not replace the active gesture.
@@ -2519,7 +2542,7 @@ class _EditorScreenState extends State<EditorScreen>
         (stylus || !router.hasTouches) &&
         (touch || stylus) &&
         event.buttons == kPrimaryButton &&
-        (assets != null || !clipboard.isEmpty || selected.isNotEmpty)) {
+        (canPasteImage || !clipboard.isEmpty || selected.isNotEmpty)) {
       startPageMenuHold(event, Offset(position.x, position.y), stylus: stylus);
     }
     router.down(sample(event));
@@ -2816,16 +2839,18 @@ class _EditorScreenState extends State<EditorScreen>
       ToolbarAction.search: widget.pdf == null || assets == null
           ? null
           : searchNotebook,
-      ToolbarAction.study: openStudy,
       ToolbarAction.audio: notebookAudio == null
           ? null
           : () => setState(() => showRecording = !showRecording),
     },
     tool: tool,
     onTool: chooseTool,
+    shape: shape,
+    onShape: fallback
+        ? null
+        : (value) => chooseTool(EditorTool.pen, shape: value),
     onOpenMenu: router.reset,
     onMoreTools: fallback ? null : moreTools,
-    moreToolsActive: shape != null,
     argb: argb,
     onColor: changeInkColor,
     width: width,
@@ -2958,14 +2983,6 @@ class _EditorScreenState extends State<EditorScreen>
                           ],
                           AdvancedToolbar(
                             onOpenMenu: router.reset,
-                            shape: shape,
-                            onShape: (value) => run(
-                              () => setState(() {
-                                tool = EditorTool.pen;
-                                shape = value;
-                                selected = {};
-                              }),
-                            ),
                             pattern: ready ? page.background.pattern : null,
                             onPattern: (pattern) => run(() {
                               final current = page.background.pattern;
@@ -3032,7 +3049,6 @@ class _EditorScreenState extends State<EditorScreen>
                                       });
                                     }
                                   }),
-                            onStudy: () => run(openStudy),
                             reading: reading,
                           ),
                         ],
@@ -3662,6 +3678,51 @@ class _EditorScreenState extends State<EditorScreen>
       );
     },
   );
+}
+
+class _SelectionDrag {
+  _SelectionDrag({
+    required this.pageId,
+    required this.ids,
+    required this.frame,
+    required this.pointer,
+    required int handle,
+    required Offset at,
+  }) : rotating = handle == 4,
+       pivot = handle == 4 ? frame.center : frame.corners[(handle + 2) % 4],
+       initial = at;
+
+  final String pageId;
+  final Set<String> ids;
+  final SelectionFrame frame;
+  final int pointer;
+  final bool rotating;
+  final Offset pivot, initial;
+  double change = 0;
+
+  bool get changed => change.abs() > .001;
+
+  void update(Offset point) {
+    final from = initial - pivot;
+    final to = point - pivot;
+    if (from.distanceSquared < .0001) return;
+    if (rotating) {
+      if (to.distanceSquared < .0001) return;
+      final radians = to.direction - from.direction;
+      change = math.atan2(math.sin(radians), math.cos(radians));
+    } else {
+      final projection =
+          (from.dx * to.dx + from.dy * to.dy) / from.distanceSquared;
+      change = projection.clamp(.05, 8.0) - 1;
+    }
+  }
+
+  SelectionFrame get previewFrame =>
+      rotating ? frame.rotatedBy(change) : frame.scaledFrom(pivot, 1 + change);
+
+  NotebookPage apply(NotebookPage page) => rotating
+      ? SelectionOperations.rotate(page, ids, change, pivot: pivot)
+      : SelectionOperations.scale(page, ids, 1 + change, pivot: pivot);
 }
 
 class _SelectionPainter extends CustomPainter {

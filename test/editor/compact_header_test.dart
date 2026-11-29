@@ -85,13 +85,20 @@ void main() {
           );
           final paper = tester.getRect(find.byType(PaperCanvas).first);
           final tools = find.byTooltip('Más herramientas');
+          expect(find.byTooltip('Formas').hitTestable(), findsOneWidget);
           expect(tester.getSize(tools).shortestSide, greaterThanOrEqualTo(44));
           await tester.tap(tools);
           await tester.pumpAndSettle();
           expect(tester.getRect(viewport), rect);
           expect(tester.getRect(find.byType(PaperCanvas).first), paper);
-          expect(find.byTooltip('Formas'), findsOneWidget);
-          expect(find.byTooltip('Tarjetas de estudio'), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(Dialog),
+              matching: find.byTooltip('Formas'),
+            ),
+            findsNothing,
+          );
+          expect(find.byTooltip('Tarjetas de estudio'), findsNothing);
           expect(tester.takeException(), isNull);
           await tester.tap(find.byTooltip('Cerrar herramientas'));
           await tester.pumpAndSettle();
@@ -102,7 +109,7 @@ void main() {
           await tester.tap(find.byTooltip('Más herramientas'));
           await tester.pumpAndSettle();
           expect(find.byTooltip('Formas'), findsNothing);
-          expect(find.byTooltip('Tarjetas de estudio'), findsOneWidget);
+          expect(find.byTooltip('Tarjetas de estudio'), findsNothing);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());
           controller.dispose();
