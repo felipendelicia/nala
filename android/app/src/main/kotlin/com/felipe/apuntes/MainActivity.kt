@@ -95,6 +95,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(messenger, "nala/fullscreen").setMethodCallHandler(fullscreenBridge)
         MethodChannel(messenger, "nala/update", StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue())
             .setMethodCallHandler(UpdateBridge(this))
+        MethodChannel(messenger, "nala/image-clipboard", StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue())
+            .setMethodCallHandler(ImageClipboardBridge(this))
         stylusChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nala/stylus").also { channel ->
             channel.setMethodCallHandler { call, result ->
                 if (call.method == "listen") {

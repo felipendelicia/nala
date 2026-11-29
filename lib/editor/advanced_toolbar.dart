@@ -21,6 +21,7 @@ class AdvancedToolbar extends StatelessWidget {
     required this.onRotate,
     required this.onText,
     required this.onImage,
+    this.onPasteImage,
     required this.onEditText,
     required this.favorites,
     required this.onFavorite,
@@ -47,7 +48,12 @@ class AdvancedToolbar extends StatelessWidget {
       onEditText,
       onStudy;
   final ValueChanged<double> onAngle, onScale;
-  final VoidCallback? onImage, onSaveFavorite, onTemplates, onSearch, onAudio;
+  final VoidCallback? onImage,
+      onPasteImage,
+      onSaveFavorite,
+      onTemplates,
+      onSearch,
+      onAudio;
   final VoidCallback onOpenMenu;
   final List<PenFavorite> favorites;
   final ValueChanged<PenFavorite> onFavorite;
@@ -228,6 +234,14 @@ class AdvancedToolbar extends StatelessWidget {
               icon: Icons.image_outlined,
               onPressed: onImage,
             ),
+            if (onPasteImage != null)
+              _action(
+                context,
+                label: 'Pegar imagen',
+                tooltip: 'Pegar imagen',
+                icon: Icons.content_paste,
+                onPressed: onPasteImage,
+              ),
             _menu<String>(
               context,
               label: 'Lápices',

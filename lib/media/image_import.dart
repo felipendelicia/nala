@@ -4,6 +4,7 @@ import 'package:image/image.dart' as img;
 import '../document/asset_store.dart';
 
 typedef PreparedPageImage = ({Uint8List bytes, int width, int height});
+typedef StoredPageImage = ({String assetId, int width, int height});
 
 PreparedPageImage preparePageImage(Uint8List bytes) {
   if (bytes.length > 25 * 1024 * 1024) {
@@ -12,20 +13,28 @@ PreparedPageImage preparePageImage(Uint8List bytes) {
     );
   }
   img.Decoder? decoder;
+  const invalidImage = FormatException(
+    'Usá una imagen PNG, JPEG o WebP válida.',
+  );
   try {
     if (bytes.length >= 8 && img.PngDecoder().isValidFile(bytes)) {
       decoder = img.PngDecoder();
     } else if (bytes.length >= 4 && img.JpegDecoder().isValidFile(bytes)) {
       decoder = img.JpegDecoder();
+    } else if (bytes.length >= 12 && img.WebPDecoder().isValidFile(bytes)) {
+      decoder = img.WebPDecoder();
     } else {
-      throw const FormatException('Usá una imagen PNG o JPEG válida.');
+      throw invalidImage;
     }
   } on Object {
-    throw const FormatException('Usá una imagen PNG o JPEG válida.');
+    throw invalidImage;
   }
   final info = decoder.startDecode(bytes);
   if (info == null || info.width <= 0 || info.height <= 0) {
     throw const FormatException('No se pudo abrir esta imagen.');
+  }
+  if (info is img.WebPInfo && info.format == img.WebPFormat.animated) {
+    throw const FormatException('Usá una imagen WebP sin animación.');
   }
   if (info.width * info.height > 20 * 1024 * 1024) {
     throw const FormatException(
@@ -50,9 +59,7 @@ PreparedPageImage preparePageImage(Uint8List bytes) {
   );
 }
 
-Future<({String assetId, int width, int height})?> importPageImage(
-  AssetStore assets,
-) async {
+Future<StoredPageImage?> importPageImage(AssetStore assets) async {
   final file = await openFile(
     acceptedTypeGroups: [
       const XTypeGroup(
@@ -68,7 +75,14 @@ Future<({String assetId, int width, int height})?> importPageImage(
       'La imagen es demasiado grande (máximo 25 MB).',
     );
   }
-  final image = await compute(preparePageImage, await file.readAsBytes());
+  return storePageImage(assets, await file.readAsBytes());
+}
+
+Future<StoredPageImage> storePageImage(
+  AssetStore assets,
+  Uint8List bytes,
+) async {
+  final image = await compute(preparePageImage, bytes);
   return (
     assetId: await assets.put(image.bytes),
     width: image.width,

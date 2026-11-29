@@ -43,6 +43,7 @@ class InputRouter {
   Point<double>? _middlePosition;
   final Map<int, Point<double>> _touches = {};
   bool get isWriting => _inkPointer != null;
+  bool get hasTouches => _touches.isNotEmpty;
   void down(InputSample event) {
     _observeButton(event);
     if (readOnly &&

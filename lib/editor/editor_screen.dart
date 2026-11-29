@@ -21,6 +21,7 @@ import '../elements/element_picker.dart';
 import '../links/page_link_picker.dart';
 import '../document/page_link.dart';
 import '../media/image_editor.dart';
+import '../media/image_clipboard.dart';
 import '../media/latex_editor.dart';
 import 'shape_tools.dart';
 import 'selection_operations.dart';
@@ -126,6 +127,8 @@ class EditorScreen extends StatefulWidget {
   @override
   State<EditorScreen> createState() => _EditorScreenState();
 }
+
+enum _SheetMenuAction { copy, cut, pasteImage, pasteSelection, insertImage }
 
 class _EditorScreenState extends State<EditorScreen>
     with WidgetsBindingObserver {
@@ -380,6 +383,8 @@ class _EditorScreenState extends State<EditorScreen>
   late final clipboard = SelectionClipboard.forLibrary(
     assets ?? widget.controller.repository,
   );
+  bool pastingImage = false;
+  bool get canPasteImage => SystemImageClipboard.supported && assets != null;
   ShapeKind? shape;
   bool ruler = false;
   double rulerAngle = 0;
@@ -589,6 +594,7 @@ class _EditorScreenState extends State<EditorScreen>
   }
 
   void resetShortcut() {
+    cancelPageMenuHold();
     if (settings.buttonMode == PenButtonMode.hold &&
         buttonPreviousTool != null) {
       tool = buttonPreviousTool!;
@@ -989,7 +995,7 @@ class _EditorScreenState extends State<EditorScreen>
     setState(() => argb = color);
   }
 
-  void copySelection({bool cut = false}) {
+  void copySelection({bool cut = false, bool publishImage = true}) {
     if (reading || selected.isEmpty) return;
     router.reset();
     clipboard.capture(
@@ -1000,6 +1006,20 @@ class _EditorScreenState extends State<EditorScreen>
     );
     if (cut) deleteSelection();
     setState(() {});
+    if (!cut && publishImage && canPasteImage && selected.length == 1) {
+      final image = selectedObject;
+      if (image?.kind == PageObjectKind.image) {
+        unawaited(copyImage(image!.assetId!));
+      }
+    }
+  }
+
+  Future<void> copyImage(String assetId) async {
+    try {
+      await SystemImageClipboard.write(assets!.read(assetId));
+    } catch (_) {
+      message('No se pudo copiar la imagen al portapapeles de Android.');
+    }
   }
 
   Offset get insertionPoint {
@@ -1050,7 +1070,7 @@ class _EditorScreenState extends State<EditorScreen>
   void duplicateSelection() {
     final bounds = SelectionOperations.bounds(page, selected);
     if (bounds == null) return;
-    copySelection();
+    copySelection(publishImage: false);
     pasteSelection(at: bounds.topLeft + const Offset(16, 16));
   }
 
@@ -1487,54 +1507,14 @@ class _EditorScreenState extends State<EditorScreen>
     }
   }
 
-  Future<void> insertImage() async {
+  Future<void> insertImage({Offset? at}) async {
     if (reading || assets == null) return;
     router.reset();
     final id = page.id;
+    final point = at ?? insertionPoint;
     try {
       final imported = await importPageImage(assets!);
-      if (imported == null || !mounted) return;
-      final target = widget.controller.notebook.pages
-          .where((p) => p.id == id)
-          .firstOrNull;
-      if (target == null) return;
-      final margin = math.min(24.0, math.min(target.width, target.height) / 10);
-      final factor = math.min(
-        1.0,
-        math.min(
-          (target.width - margin * 2) / imported.width,
-          (target.height * .5) / imported.height,
-        ),
-      );
-      final w = imported.width * factor, h = imported.height * factor;
-      final point = insertionPoint;
-      final object = PageObject(
-        id: const Uuid().v4(),
-        kind: PageObjectKind.image,
-        x: point.dx.clamp(margin, math.max(margin, target.width - w - margin)),
-        y: point.dy.clamp(margin, math.max(margin, target.height - h - margin)),
-        width: w,
-        height: h,
-        assetId: imported.assetId,
-      );
-      await widget.controller.apply(
-        (book) => book.copyWith(
-          pages: book.pages
-              .map(
-                (p) => p.id == id
-                    ? p.copyWith(objects: [...p.objects, object])
-                    : p,
-              )
-              .toList(),
-        ),
-      );
-      if (mounted) {
-        setState(() {
-          tool = EditorTool.selection;
-          shape = null;
-          selected = {object.id};
-        });
-      }
+      if (imported != null) await placeImage(id, point, imported);
     } catch (error) {
       message(
         error is FormatException
@@ -1542,6 +1522,76 @@ class _EditorScreenState extends State<EditorScreen>
             : 'No se pudo insertar esa imagen.',
       );
     }
+  }
+
+  Future<void> pasteImage({Offset? at}) async {
+    if (!canPasteImage || reading || pastingImage || !pageReady(page)) return;
+    router.reset();
+    final id = page.id;
+    final point = at ?? insertionPoint;
+    pastingImage = true;
+    try {
+      final bytes = await SystemImageClipboard.read();
+      if (!mounted || disposing || closing) return;
+      if (bytes == null) {
+        message('No hay una imagen en el portapapeles.');
+        return;
+      }
+      final image = await storePageImage(assets!, bytes);
+      await placeImage(id, point, image);
+    } catch (error) {
+      final detail = switch (error) {
+        FormatException(:final message) => message,
+        PlatformException(:final message) => message,
+        _ => null,
+      };
+      message(detail ?? 'No se pudo pegar la imagen.');
+    } finally {
+      pastingImage = false;
+    }
+  }
+
+  Future<void> placeImage(
+    String pageId,
+    Offset point,
+    StoredPageImage image,
+  ) async {
+    if (!mounted ||
+        disposing ||
+        closing ||
+        reading ||
+        controller.deletedRemotely) {
+      return;
+    }
+    final target = controller.notebook.pages
+        .where((p) => p.id == pageId)
+        .firstOrNull;
+    if (target == null || !pageReady(target)) return;
+    final margin = math.min(24.0, math.min(target.width, target.height) / 10);
+    final factor = math.min(
+      1.0,
+      math.min(
+        (target.width - margin * 2) / image.width,
+        (target.height * .5) / image.height,
+      ),
+    );
+    final width = image.width * factor, height = image.height * factor;
+    final object = PageObject(
+      id: const Uuid().v4(),
+      kind: PageObjectKind.image,
+      x: point.dx.clamp(
+        margin,
+        math.max(margin, target.width - width - margin),
+      ),
+      y: point.dy.clamp(
+        margin,
+        math.max(margin, target.height - height - margin),
+      ),
+      width: width,
+      height: height,
+      assetId: image.assetId,
+    );
+    await applyObject(pageId, object, create: true);
   }
 
   void chooseFavorite(PenFavorite favorite) {
@@ -2030,6 +2080,10 @@ class _EditorScreenState extends State<EditorScreen>
         behavior: HitTestBehavior.opaque,
         onPointerDown: pointerDown,
         onPointerMove: (e) {
+          if (pageMenuPointer == e.pointer &&
+              (e.localPosition - pageMenuOrigin!).distance > kTouchSlop) {
+            cancelPageMenuHold();
+          }
           if (linkPointer == e.pointer &&
               (e.localPosition - linkPressPosition!).distance > 8) {
             pressedLink = null;
@@ -2037,6 +2091,7 @@ class _EditorScreenState extends State<EditorScreen>
           router.move(sample(e));
         },
         onPointerUp: (e) {
+          if (pageMenuPointer == e.pointer) cancelPageMenuHold();
           router.up(sample(e));
           if (linkPointer == e.pointer) {
             final link = pressedLink;
@@ -2050,6 +2105,7 @@ class _EditorScreenState extends State<EditorScreen>
           }
         },
         onPointerCancel: (e) {
+          if (pageMenuPointer == e.pointer) cancelPageMenuHold();
           pressedLink = null;
           linkPointer = null;
           router.cancel(e.pointer);
@@ -2065,6 +2121,7 @@ class _EditorScreenState extends State<EditorScreen>
           trackpadScale = e.scale;
         },
         onPointerPanZoomStart: (_) {
+          cancelPageMenuHold();
           trackpadScale = 1;
         },
         onPointerPanZoomEnd: (_) {
@@ -2072,6 +2129,7 @@ class _EditorScreenState extends State<EditorScreen>
         },
         onPointerSignal: (e) {
           if (e is! PointerScrollEvent || router.isWriting) return;
+          cancelPageMenuHold();
           final zooming = HardwareKeyboard.instance.isControlPressed;
           navigate(
             zooming ? 0 : -e.scrollDelta.dx,
@@ -2291,7 +2349,87 @@ class _EditorScreenState extends State<EditorScreen>
   PageLink? pressedLink;
   Offset? linkPressPosition;
   int? linkPointer;
+  Timer? pageMenuHold;
+  int? pageMenuPointer;
+  Offset? pageMenuOrigin;
+
+  void cancelPageMenuHold() {
+    pageMenuHold?.cancel();
+    pageMenuHold = null;
+    pageMenuPointer = null;
+    pageMenuOrigin = null;
+  }
+
+  void startPageMenuHold(PointerDownEvent event, Offset point) {
+    final pageId = page.id;
+    pageMenuPointer = event.pointer;
+    pageMenuOrigin = event.localPosition;
+    pageMenuHold = Timer(kLongPressTimeout, () {
+      cancelPageMenuHold();
+      if (acceptShortcut && !router.isWriting && page.id == pageId) {
+        unawaited(showSheetMenu(event.position, point));
+      }
+    });
+  }
+
+  Future<void> showSheetMenu(Offset position, Offset point) async {
+    final pageId = page.id;
+    final canPasteSelection = !clipboard.isEmpty;
+    final items = <PopupMenuEntry<_SheetMenuAction>>[
+      if (canPasteImage)
+        PopupMenuItem(
+          value: _SheetMenuAction.pasteImage,
+          child: Text(canPasteSelection ? 'Pegar imagen' : 'Pegar'),
+        ),
+      if (canPasteSelection)
+        PopupMenuItem(
+          value: _SheetMenuAction.pasteSelection,
+          child: Text(canPasteImage ? 'Pegar selección' : 'Pegar'),
+        ),
+      if (selected.isNotEmpty) ...[
+        const PopupMenuItem(
+          value: _SheetMenuAction.copy,
+          child: Text('Copiar'),
+        ),
+        const PopupMenuItem(value: _SheetMenuAction.cut, child: Text('Cortar')),
+      ],
+      if (assets != null)
+        const PopupMenuItem(
+          value: _SheetMenuAction.insertImage,
+          child: Text('Insertar imagen'),
+        ),
+    ];
+    if (items.isEmpty) return;
+    router.reset();
+    final overlay =
+        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+    final action = await showMenu(
+      context: context,
+      position: RelativeRect.fromSize(
+        overlay.globalToLocal(position) & Size.zero,
+        overlay.size,
+      ),
+      items: items,
+    );
+    if (!acceptShortcut || page.id != pageId || !pageReady(page)) return;
+    switch (action) {
+      case _SheetMenuAction.pasteImage:
+        await pasteImage(at: point);
+      case _SheetMenuAction.pasteSelection:
+        pasteSelection(at: point);
+      case _SheetMenuAction.copy:
+        copySelection();
+      case _SheetMenuAction.cut:
+        copySelection(cut: true);
+      case _SheetMenuAction.insertImage:
+        await insertImage(at: point);
+      case null:
+        break;
+    }
+  }
+
   void pointerDown(PointerDownEvent event) {
+    cancelPageMenuHold();
     if (commentOpen || controller.deletedRemotely) return;
     if (widget.active) editorFocus.requestFocus();
     if (!widget.active) {
@@ -2405,6 +2543,14 @@ class _EditorScreenState extends State<EditorScreen>
           }
         }
       }
+    }
+    if (hit != null &&
+        !reading &&
+        !router.isWriting &&
+        !router.hasTouches &&
+        event.kind == PointerDeviceKind.touch &&
+        event.buttons == kPrimaryButton) {
+      startPageMenuHold(event, Offset(position.x, position.y));
     }
     router.down(sample(event));
   }
@@ -2894,6 +3040,9 @@ class _EditorScreenState extends State<EditorScreen>
                             onImage: assets == null
                                 ? null
                                 : () => run(insertImage),
+                            onPasteImage: canPasteImage
+                                ? () => run(pasteImage)
+                                : null,
                             favorites: favoriteValues,
                             onFavorite: (value) =>
                                 run(() => chooseFavorite(value)),
