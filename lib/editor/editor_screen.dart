@@ -547,7 +547,7 @@ class _EditorScreenState extends State<EditorScreen>
   int pageIndex = 0;
   EditorTool tool = EditorTool.pen, gestureTool = EditorTool.pen;
   int penColor = 0xff202020, markerColor = 0xffe9ba3b;
-  double penWidth = 2.5, markerWidth = 14;
+  double penWidth = 1.5, markerWidth = 14;
   int get argb => tool == EditorTool.highlighter ? markerColor : penColor;
   set argb(int value) {
     if (tool == EditorTool.highlighter) {
@@ -1972,9 +1972,9 @@ class _EditorScreenState extends State<EditorScreen>
     });
   }
 
-  static const _pageNavigationWidth = 36.0;
+  static const _pageNavigationHitWidth = 48.0;
   static const _pageNavigationInset = 8.0;
-  static const _minPageNavigationHeight = 44.0;
+  static const _minPageNavigationHeight = 48.0;
   ({int pointer, double startY, double startOffset, double ratio})?
   _pageNavigationDrag;
 
@@ -1984,10 +1984,10 @@ class _EditorScreenState extends State<EditorScreen>
       viewport.height >
           _minPageNavigationHeight + 2 * _pageNavigationInset + 1 &&
       viewport.width >=
-          _pageNavigationWidth +
+          _pageNavigationHitWidth +
               (_toolbarFloating
                   ? _minimumFloatingToolbarWidth
-                  : _pageNavigationWidth) &&
+                  : _pageNavigationHitWidth) &&
       layout.height * view.scale > viewport.height + 1;
 
   void _startPageNavigation(PointerDownEvent event, double ratio) {
@@ -2058,7 +2058,7 @@ class _EditorScreenState extends State<EditorScreen>
     return Positioned(
       right: 0,
       top: _pageNavigationInset + fraction * thumbTravel,
-      width: _pageNavigationWidth,
+      width: _pageNavigationHitWidth,
       height: thumbHeight,
       child: Semantics(
         label: 'Desplazamiento vertical',
@@ -2082,14 +2082,14 @@ class _EditorScreenState extends State<EditorScreen>
             child: Align(
               alignment: Alignment.centerRight,
               child: Container(
-                width: 6,
+                width: 14,
                 height: thumbHeight,
                 decoration: BoxDecoration(
                   color: colors.inverseSurface.withValues(alpha: .78),
                   border: Border.all(
                     color: colors.onInverseSurface.withValues(alpha: .64),
                   ),
-                  borderRadius: BorderRadius.circular(3),
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
@@ -2286,7 +2286,7 @@ class _EditorScreenState extends State<EditorScreen>
           if (_isAndroid && !reading && _toolbarFloating)
             _floatingToolbar(
               sheetReady: pageReady(page),
-              trailingInset: showPageNavigation ? _pageNavigationWidth : 0,
+              trailingInset: showPageNavigation ? _pageNavigationHitWidth : 0,
             ),
         ],
       ),

@@ -89,7 +89,7 @@ void main() {
     expect(initialThumb.right, tester.getRect(viewport).right);
 
     final pen = await tester.startGesture(
-      initialThumb.topCenter + const Offset(0, 5),
+      initialThumb.topRight + const Offset(-42, 5),
       kind: PointerDeviceKind.stylus,
     );
     await tester.pump();
@@ -381,6 +381,10 @@ void main() {
     'resaltador ancho y ajustes independientes se guardan en trazos',
     (tester) async {
       final controller = await mount(tester, count: 1);
+      expect(
+        tester.widget<EditorToolbar>(find.byType(EditorToolbar)).width,
+        1.5,
+      );
       await tester.tap(find.byTooltip('Resaltador'));
       await tester.pump();
       Future<void> draw() async {
@@ -395,14 +399,14 @@ void main() {
 
       await draw();
       final highlighted = controller.notebook.pages.single.strokes.last;
-      expect(highlighted.width, greaterThan(2.5 * 3));
+      expect(highlighted.width, 14);
       expect(highlighted.argb, 0xffe9ba3b);
       expect(highlighted.pressureCurve, PressureCurve.uniform);
       await tester.tap(find.byTooltip('Lápiz'));
       await tester.pump();
       await draw();
       final penned = controller.notebook.pages.single.strokes.last;
-      expect(penned.width, 2.5);
+      expect(penned.width, 1.5);
       expect(penned.argb, 0xff202020);
       await tester.tap(find.byTooltip('Resaltador'));
       await tester.pump();
